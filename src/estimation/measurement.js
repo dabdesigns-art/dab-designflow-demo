@@ -1,0 +1,69 @@
+import { add, divide, multiply, parseDecimal } from './decimal.js';
+
+const decimal = (value) => parseDecimal(value, 'unit factor');
+const one = decimal('1');
+// Exact SI definitions of the international foot and inch.
+const lengthUnits = new Map([
+  ['ft', decimal('0.3048')], ['in', decimal('0.0254')],
+  ['m', one], ['cm', decimal('0.01')], ['mm', decimal('0.001')],
+]);
+const areaUnits = new Map(
+  ['ft', 'm', 'cm', 'mm'].map((unit) => [`${unit}2`, multiply(lengthUnits.get(unit), lengthUnits.get(unit))]),
+);
+const countUnits = new Map([['each', one]]);
+const lumpSumUnits = new Map([['lot', one]]);
+
+export const dimensionUnits = Object.freeze(['ft-in', ...lengthUnits.keys()]);
+export const rateUnits = Object.freeze({
+  area: Object.freeze([...areaUnits.keys()]),
+  linear: Object.freeze([...lengthUnits.keys()]),
+  count: Object.freeze([...countUnits.keys()]),
+  lumpSum: Object.freeze([...lumpSumUnits.keys()]),
+});
+
+function unitFactor(units, unit, field) {
+  if (!units.has(unit)) throw new RangeError(`Incompatible unit for ${field}`);
+  return units.get(unit);
+}
+
+function feetAndInchesInMetres(dimension, field) {
+  const feet = parseDecimal(dimension.feet, `${field} feet`);
+  const inches = parseDecimal(dimension.inches, `${field} inches`);
+  if (feet.denominator !== 1n) throw new RangeError(`${field} feet must be a whole number`);
+  if (inches.numerator >= 12n * inches.denominator) {
+    throw new RangeError(`${field} inches must be less than 12`);
+  }
+  return add(multiply(feet, lengthUnits.get('ft')), multiply(inches, lengthUnits.get('in')));
+}
+
+function lengthInMetres(dimension, field) {
+  const length = dimension?.unit === 'ft-in'
+    ? feetAndInchesInMetres(dimension, field)
+    : multiply(parseDecimal(dimension?.value, `${field} dimension`),
+      unitFactor(lengthUnits, dimension.unit, 'dimension'));
+  if (length.numerator === 0n) throw new RangeError(`${field} must be greater than zero`);
+  return length;
+}
+
+export function measure(measurement, rateUnit) {
+  switch (measurement?.kind) {
+    case 'area': {
+      const area = multiply(lengthInMetres(measurement.first, 'Length'), lengthInMetres(measurement.second, 'Width'));
+      return divide(area, unitFactor(areaUnits, rateUnit, 'area rate'));
+    }
+    case 'linear':
+      return divide(lengthInMetres(measurement.length, 'Length'), unitFactor(lengthUnits, rateUnit, 'linear rate'));
+    case 'count': {
+      unitFactor(countUnits, rateUnit, 'count rate');
+      const count = parseDecimal(measurement.count, 'count');
+      if (measurement.count.includes('.') || count.numerator === 0n) {
+        throw new RangeError('Count must be a positive integer');
+      }
+      return count;
+    }
+    case 'lumpSum':
+      return unitFactor(lumpSumUnits, rateUnit, 'lump-sum rate');
+    default:
+      throw new TypeError('Unsupported measurement kind');
+  }
+}

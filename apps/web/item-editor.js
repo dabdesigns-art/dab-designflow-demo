@@ -1,0 +1,169 @@
+import { dimensionUnits, rateUnits } from '../../src/estimation/measurement.js';
+import { emptyDimension, measurementLabels } from './estimate-draft.js';
+
+const measureUnitLabel = (unit) => ({ 'ft-in': 'ft + in' })[unit] ?? unit;
+export const rateUnitLabel = (unit) => ({
+  ft2: 'SFT', ft: 'RFT', each: 'NOS', lot: 'LS', m2: 'm²', cm2: 'cm²', mm2: 'mm²',
+})[unit] ?? unit;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function field(label, control) {
+  const wrapper = element('label', 'field');
+  wrapper.append(element('span', 'field-label', label), control);
+  return wrapper;
+}
+
+function fieldInput(label, value, update, inputMode) {
+  const input = element('input');
+  input.value = value;
+  if (inputMode) input.inputMode = inputMode;
+  input.addEventListener('input', () => update(input.value));
+  return field(label, input);
+}
+
+function fieldSelect(label, value, choices, update) {
+  const select = element('select');
+  for (const [key, name] of choices) {
+    const option = element('option', '', name);
+    option.value = key;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener('change', () => update(select.value));
+  return field(label, select);
+}
+
+function dimensionControls(label, measurement, key, update) {
+  const group = element('div', 'dimension');
+  const dimension = () => measurement[key];
+  const inputs = element('div', 'field-pair');
+  function renderInputs() {
+    const fields = dimension().unit === 'ft-in'
+      ? [['feet', `${label} (ft)`, 'numeric'], ['inches', `${label} (in)`, 'decimal']]
+      : [['value', label, 'decimal']];
+    inputs.replaceChildren(...fields.map(([property, name, inputMode]) =>
+      fieldInput(name, dimension()[property], (value) => {
+        dimension()[property] = value;
+        update();
+      }, inputMode)));
+  }
+  const units = dimensionUnits.map((unit) => [unit, measureUnitLabel(unit)]);
+  group.append(
+    fieldSelect(`${label} unit`, dimension().unit, units, (unit) => {
+      measurement[key] = emptyDimension(unit);
+      renderInputs();
+      inputs.querySelector('input').focus();
+      update();
+    }),
+    inputs,
+  );
+  renderInputs();
+  return group;
+}
+
+function measurementControls(item, update) {
+  const controls = element('div', 'measurements');
+  const measurement = item.measurement;
+  switch (measurement.kind) {
+    case 'area':
+      controls.append(dimensionControls('Length', measurement, 'first', update),
+        dimensionControls('Width', measurement, 'second', update));
+      break;
+    case 'linear':
+      controls.append(dimensionControls('Length', measurement, 'length', update));
+      break;
+    case 'count':
+      controls.append(fieldInput('Unit count', measurement.count, (count) => {
+        measurement.count = count;
+        update();
+      }, 'numeric'));
+      break;
+    case 'lumpSum':
+      controls.append(element('p', 'fixed-quantity', 'Fixed quantity of 1 LS'));
+      break;
+  }
+  return controls;
+}
+
+export function createItemEditor(item, { update, changeKind, remove, money, requirementsOnly, clientMode }) {
+  const card = element('fieldset', 'item');
+  const legend = element('legend', 'visually-hidden', item.label || 'New estimate item');
+  const title = element('div', 'item-title');
+  const name = fieldInput('Item name', item.label, (value) => {
+    item.label = value;
+    legend.textContent = value || 'New estimate item';
+    removeButton.setAttribute('aria-label', `Remove ${legend.textContent}`);
+    update();
+  });
+  const removeButton = element('button', 'remove', 'Remove');
+  removeButton.type = 'button';
+  removeButton.setAttribute('aria-label', `Remove ${legend.textContent}`);
+  removeButton.addEventListener('click', remove);
+  title.append(name, removeButton);
+
+  const type = fieldSelect('Measurement', item.measurement.kind, Object.entries(measurementLabels), changeKind);
+  const rates = element('div', 'field-pair');
+  rates.append(
+    fieldInput('Demo rate (₹)', item.rate.amount, (amount) => { item.rate.amount = amount; update(); }, 'decimal'),
+    fieldSelect('Rate unit', item.rate.unit, rateUnits[item.measurement.kind].map((unit) => [unit, rateUnitLabel(unit)]), (unit) => {
+      item.rate.unit = unit;
+      item.rate.amount = '';
+      rates.querySelector('input').value = '';
+      update();
+    }),
+  );
+
+  const fields = element('div', 'item-fields');
+  if (clientMode) {
+    fields.classList.add('client-item-fields');
+    fields.append(element('p', 'muted', measurementLabels[item.measurement.kind]), measurementControls(item, update));
+  } else {
+    fields.append(type, measurementControls(item, update), rates);
+  }
+  if (clientMode && !requirementsOnly) {
+    const text = item.rate.amount ? `Demo rate ${money(item.rate.amount)} / ${rateUnitLabel(item.rate.unit)}` : 'Demo rate missing';
+    fields.append(element('p', 'muted', text));
+  }
+  const results = element('div', 'item-results');
+  const quantity = element('output');
+  const amount = element('output');
+  for (const [label, output] of [['Quantity', quantity], ['Line amount', amount]]) {
+    const group = element('div');
+    group.append(element('span', 'field-label', label), output);
+    results.append(group);
+  }
+  const error = element('p', 'item-error');
+  error.id = `error-${item.id}`;
+  error.hidden = true;
+  card.setAttribute('aria-describedby', error.id);
+  card.append(legend, title, fields);
+  if (!clientMode) {
+    const details = element('details', 'item-details');
+    details.append(element('summary', '', 'Trade and specification'));
+    const attributes = element('div', 'item-attributes');
+    for (const [key, label] of [['trade', 'Trade'], ['material', 'Material'], ['specification', 'Specification']]) {
+      attributes.append(fieldInput(label, item[key] ?? '', (value) => { item[key] = value; update(); }));
+    }
+    details.append(attributes);
+    card.append(details);
+  }
+  if (!requirementsOnly) card.append(results, error);
+  return {
+    card,
+    nameInput: name.querySelector('input'),
+    typeSelect: type.querySelector('select'),
+    setResult(result) {
+      quantity.textContent = result.line ? `${result.line.quantity} ${rateUnitLabel(result.line.rate.unit)}` : '—';
+      amount.textContent = money(result.line?.amount);
+      error.textContent = result.error ?? '';
+      error.hidden = !result.error;
+      card.classList.toggle('has-error', Boolean(result.error));
+    },
+  };
+}
