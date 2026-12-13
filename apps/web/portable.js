@@ -1,9 +1,8 @@
 import { calculateEstimate, calculateEstimateLine } from '../../src/estimation/estimate.js';
-import { dimensionUnits, rateUnits } from '../../src/estimation/measurement.js';
+import { dimensionUnits, isCompatibleRate, measure, rateUnits } from '../../src/estimation/measurement.js';
 import { validateLibraryEntry } from './catalogue.js';
 import { tradeName, tradeTotals } from './boq.js';
 import { guideIssue, serviceTotals } from './client-requirements.js';
-import { measure } from '../../src/estimation/measurement.js';
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -24,10 +23,10 @@ function strings(record, fields) {
   }
 }
 
-function validateProject(project) {
+export function validateProject(project, draft = false) {
   strings(project, ['name', 'notes', 'propertyType', 'id', 'ownerId', 'category', 'budget', 'workType', 'location']);
   check(project.step === undefined || [0, 1, 2, 3].includes(project.step), 'Invalid guide step.');
-  check(project.id && project.name?.trim() && ['professional', 'client'].includes(project.mode)
+  check(project.id && (draft ? typeof project.name === 'string' : project.name?.trim()) && ['professional', 'client'].includes(project.mode)
     && project.currency === 'INR' && [undefined, 'metric', 'imperial'].includes(project.measurementSystem),
   'Invalid project information or unsupported currency.');
   unique(project.spaces, 'room');
@@ -35,7 +34,8 @@ function validateProject(project) {
   for (const room of project.spaces) {
     if (room.size !== undefined) {
       check(room.size?.kind === 'area', 'Invalid room size.');
-      measure(room.size, 'ft2');
+      if (!draft) measure(room.size, 'ft2');
+      else checkMeasurementShape(room.size);
     }
     strings(room, ['name', 'notes']);
     const key = room.name?.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -45,20 +45,41 @@ function validateProject(project) {
     for (const item of room.items) {
       strings(item, ['label', 'trade', 'material', 'finish', 'specification', 'remarks', 'serviceId']);
       if (item.useRoomSize) check(room.size && equal(room.size, item.measurement), 'Review the linked room size.');
-      check(item.label?.trim(), 'Complete every item description first.');
+      if (!draft) check(item.label?.trim(), 'Complete every item description first.');
+      else check(typeof item.label === 'string' && typeof item.rate?.amount === 'string'
+        && isCompatibleRate(item.measurement?.kind, item.rate.unit), 'Invalid draft item or pricing unit.');
       check(item.additionalMeasurements === undefined || Array.isArray(item.additionalMeasurements), 'Invalid measurement list.');
       for (const part of [item.measurement, ...(item.additionalMeasurements ?? [])]) {
-        check(typeof part?.kind === 'string' && Object.hasOwn(rateUnits, part.kind), 'Unknown measurement.');
-        const dimensions = part.kind === 'area' && !part.area ? [part.first, part.second] : part.kind === 'linear' ? [part.length] : [];
-        for (const d of dimensions) check(dimensionUnits.includes(d?.unit), 'Invalid dimension unit.');
+        checkMeasurementShape(part);
+        check(part.kind === item.measurement.kind, 'Incompatible additional measurement.');
       }
     }
+  }
+  if (draft) {
+    check(project.spaces.length, 'Missing project rooms.');
+    return;
   }
   if (project.category && project.mode === 'client' && project.spaces.some((room) => room.items.length)) {
     const issue = guideIssue(project);
     if (issue) throw new Error(issue.message);
   }
   return calculateEstimate(project);
+}
+
+function checkMeasurementShape(part) {
+  check(typeof part?.kind === 'string' && Object.hasOwn(rateUnits, part.kind), 'Unknown measurement.');
+  if (part.area) {
+    check(part.kind === 'area' && !part.first && !part.second && rateUnits.area.includes(part.area.unit)
+      && typeof part.area.value === 'string', 'Invalid area measurement.');
+  }
+  if (part.kind === 'count') check(typeof part.count === 'string', 'Invalid count.');
+  const dimensions = part.kind === 'area' && !part.area ? [part.first, part.second] : part.kind === 'linear' ? [part.length] : [];
+  for (const d of dimensions) {
+    check(dimensionUnits.includes(d?.unit), 'Invalid dimension unit.');
+    strings(d, ['feet', 'inches', 'value']);
+    check(d.unit === 'ft-in' ? typeof d.feet === 'string' && typeof d.inches === 'string'
+      : typeof d.value === 'string', 'Missing dimension field.');
+  }
 }
 
 export function equal(a, b) {
@@ -73,6 +94,12 @@ export function validateBackup(data) {
   const { project, libraries, revisions } = data;
   check(project && libraries, 'Missing project or libraries.');
   validateProject(project);
+  validateLibraries(libraries);
+  validateRevisions(project, revisions);
+  return data;
+}
+
+export function validateLibraries(libraries) {
   for (const key of ['materials', 'rates', 'items', 'packages']) {
     if (key === 'packages' && libraries.packages === undefined) continue;
     unique(libraries[key], key);
@@ -81,6 +108,9 @@ export function validateBackup(data) {
       validateLibraryEntry(libraries, key, entry);
     }
   }
+}
+
+export function validateRevisions(project, revisions) {
   unique(revisions, 'revision');
   revisions.forEach((revision, index) => {
     const snapshot = revision.project;
@@ -93,7 +123,6 @@ export function validateBackup(data) {
       && (revision.tradeTotals === undefined || equal(tradeTotals(snapshot), revision.tradeTotals)),
     `Revision ${revision.number} differs from its saved measurements or totals. Restore cancelled.`);
   });
-  return data;
 }
 
 export function projectBackup(project, libraries, revisions) {

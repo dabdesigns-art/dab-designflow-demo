@@ -4,17 +4,13 @@ import { validateLibraryEntry } from './catalogue.js';
 import { tradeTotals } from './boq.js';
 import { instantiate, projectBackup, restoreCopy, templateFrom } from './portable.js';
 import { guideIssue, serviceTotals } from './client-requirements.js';
-
 import { contactDetails, duplicateContact, relatedLeads, staffActions, trackLead } from './staff-store.js';
+import { can, canOpen, requireMode } from './access.js';
+import { createPersistence } from './persistence.js';
+import { recoveryActions } from './business-backup.js';
 export { enquiryStatuses } from './staff-store.js';
+export { demoAccounts } from './access.js';
 
-export const demoAccounts = Object.freeze([
-  Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
-  Object.freeze({ id: 'demo-professional', name: 'Demo professional and staff', role: 'staff' }),
-]);
-
-const storageKey = 'dab-designflow-v01';
-const sessionKey = 'dab-designflow-demo-account';
 const copy = (value) => structuredClone(value);
 
 function seedLibraries() {
@@ -39,28 +35,10 @@ function seedLibraries() {
 }
 
 export function createDemoStore({ storage, session, id = () => crypto.randomUUID(), now = () => new Date().toISOString() }) {
-  function read() {
-    const saved = storage.getItem(storageKey);
-    const state = saved ? JSON.parse(saved) : { projects: [], revisions: [], enquiries: [], libraries: seedLibraries(), guest: null };
-    if (!state.libraries.packages) {
-      const itemIds = ['floor', 'light'];
-      state.libraries.packages = itemIds.every((key) => state.libraries.items.some((item) => item.id === key))
-        ? [{ id: 'floor-light', name: 'Flooring and lighting', itemIds }] : [];
-    }
-    return state;
-  }
-
-  function write(state) {
-    try {
-      storage.setItem(storageKey, JSON.stringify(state));
-    } catch {
-      throw new Error('Could not save changes. Check browser storage and try again before leaving this page.');
-    }
-  }
-
-  function account() {
-    return demoAccounts.find(({ id }) => id === session.getItem(sessionKey)) ?? null;
-  }
+  const persistence = createPersistence({ storage, session, now,
+    initial: () => ({ projects: [], revisions: [], enquiries: [], libraries: seedLibraries(), guest: null }),
+  });
+  const { read, write, account, signIn, signOut } = persistence;
 
   function requireAccount() {
     const user = account();
@@ -69,11 +47,11 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
   }
 
   function requireStaff() {
-    if (requireAccount().role !== 'staff') throw new Error('Choose the demo professional and staff account.');
+    if (!can(requireAccount(), 'business')) throw new Error('Choose the demo professional and staff account.');
   }
 
   function findProject(state, projectId, user = requireAccount()) {
-    const entry = state.projects.find((project) => project.id === projectId && project.ownerId === user.id);
+    const entry = state.projects.find((project) => project.id === projectId && canOpen(user, project));
     if (!entry) throw new Error('This project is unavailable to the current demo account.');
     return entry;
   }
@@ -124,28 +102,27 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
 
   return {
     account,
+    ...recoveryActions(persistence, now),
     ...staffActions({ read, write, requireStaff, account, findProject, id, now }),
-    signIn(accountId) {
-      if (!demoAccounts.some((entry) => entry.id === accountId)) throw new Error('Unknown demo account.');
-      session.setItem(sessionKey, accountId);
-    },
-    signOut() { session.removeItem(sessionKey); },
+    signIn, signOut,
     createProject(name, mode, sample) {
       const user = requireAccount();
       const state = read();
+      requireMode(user, mode);
       const project = { ...newProject(name, mode, sample), ownerId: user.id };
       state.projects.push(project);
-      write(state);
+      write(state, 'Project created', project.id);
       return copy(project);
     },
     listProjects() {
       const user = requireAccount();
-      return read().projects.filter(({ ownerId }) => ownerId === user.id);
+      return read().projects.filter(project => canOpen(user, project));
     },
     getProject(projectId) { return findProject(read(), projectId); },
     saveProject(project) {
       const state = read();
       const saved = findProject(state, project.id);
+      if (project.mode !== saved.mode || project.ownerId !== saved.ownerId) throw new Error('Project identity cannot change.');
       writeDraft(state, project, saved, (next) => {
         state.projects[state.projects.indexOf(saved)] = { ...next, ownerId: saved.ownerId };
       });
@@ -156,6 +133,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       return state.guest ?? newProject('My interior project', 'client');
     },
     saveGuest(project) {
+      if (project.mode !== 'client' || project.ownerId) throw new Error('Only a client draft can be saved as a guest.');
       const state = read();
       writeDraft(state, project, state.guest, (next) => { state.guest = next; });
     },
@@ -163,10 +141,11 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       const user = requireAccount();
       const state = read();
       if (!state.guest) return null;
+      if (state.guest.mode !== 'client') throw new Error('Invalid guest draft.');
       const project = { ...state.guest, id: id(), ownerId: user.id };
       state.projects.push(project);
       state.guest = null;
-      write(state);
+      write(state, 'Guest project claimed', project.id);
       return copy(project);
     },
     saveRevision(projectId) {
@@ -187,7 +166,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       const revision = { id: id(), number, createdAt: now(), project: copy(project), estimate, tradeTotals: tradeTotals(project) };
       if (project.mode === 'client') revision.serviceTotals = serviceTotals(project);
       state.revisions.push(revision);
-      write(state);
+      write(state, 'Estimate revision saved', revision.id);
       return copy(revision);
     },
     listRevisions(projectId) {
@@ -220,10 +199,11 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         throw new Error('That project name is in use. Choose a new name for the copy.');
       }
       const { project, libraries, revisions } = restoreCopy(data, name, ownerId, id);
+      requireMode(account(), project.mode);
       state.projects.push(project);
       state.revisions.push(...revisions);
       (state.projectLibraries ??= []).push({ projectId: project.id, libraries });
-      write(state);
+      write(state, 'Project copy restored', project.id);
       return copy(project);
     },
     listTemplates() { return ownedTemplates(read()); },
@@ -231,6 +211,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     saveTemplate(source, name, { scope, target, existing, sourceScope } = {}) {
       const state = read();
       const ownerId = requireAccount().id;
+      requireMode(account(), 'professional');
       const previous = existing && getTemplate(state, existing.id);
       if (previous && previous.version !== existing.version) throw new Error('Template changed. Reopen it before editing.');
       const draft = templateFrom(source, name, scope, target);
@@ -241,16 +222,17 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         ownerId, version: (previous?.version ?? 0) + 1 };
       if (previous) state.templates[state.templates.indexOf(previous)] = next;
       else (state.templates ??= []).push(next);
-      write(state);
+      write(state, 'Template saved', next.id);
       return copy(next);
     },
     createFromTemplate(templateId, name) {
       const state = read();
       const template = getTemplate(state, templateId);
+      requireMode(account(), 'professional');
       if (!name.trim()) throw new Error('Enter a name for the new project.');
       const project = { ...newProject(name.trim(), 'professional'), ...instantiate(template, id), ownerId: requireAccount().id };
       state.projects.push(project);
-      write(state);
+      write(state, 'Project from template', project.id);
       return copy(project);
     },
     saveLibraryEntry(library, entry) {
@@ -268,7 +250,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       validateLibraryEntry(state.libraries, library, saved);
       if (index === -1) entries.push(saved);
       else entries[index] = saved;
-      write(state);
+      write(state, 'Library updated', saved.id);
     },
     recordEnquiry({ topic, message, revisionId, purpose = 'quotation', contact = {}, clientId }) {
       const state = read();
@@ -295,7 +277,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         ...(clientId ? { clientId } : {}), ...(!revision ? { contact } : {}),
       };
       state.enquiries.push(entry);
-      write(state);
+      write(state, 'Enquiry recorded', entry.id);
       return { id: entry.id, duplicate: false };
     },
     getEnquiryRevision(enquiryId) {
@@ -324,7 +306,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         if (entry.status !== 'Closed') entry.status = 'BOQ in progress';
         trackLead(state, entry, account(), now(), `Professional BOQ created · ${project.name}`);
       }
-      write(state);
+      write(state, 'Enquiry converted', enquiryId);
       return copy(project);
     },
     listEnquiries() {

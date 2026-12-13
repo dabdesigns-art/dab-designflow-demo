@@ -15,11 +15,11 @@ export function downloadText(text, filename) {
 }
 
 const issueText = (issue) => issue.cause?.userMessage ?? issue.userMessage ?? issue.message;
-const sourceFields = (label, accept) => `<label class="field">${label}<input type="file" accept="${accept}"></label>
+export const sourceFields = (label, accept) => `<label class="field">${label}<input type="file" accept="${accept}"></label>
   <label class="field">Or paste ${label}<textarea rows="4" spellcheck="false"></textarea></label>
   <p role="alert" class="status-error"></p>`;
 
-function bindSource(root, invalidate) {
+export function bindSource(root, invalidate, limit = 5000000) {
   const file = root.querySelector('[type=file]');
   const text = root.querySelector('textarea');
   const status = root.querySelector('[role=alert]');
@@ -38,7 +38,7 @@ function bindSource(root, invalidate) {
     if (!input) return;
     try {
       if (!input.name.toLowerCase().endsWith(file.accept)) throw new Error(`Choose a ${file.accept} file. Native Excel workbooks are unsupported.`);
-      if (input.size > 5000000) throw new Error('Choose a file up to 5 MB.');
+      if (input.size > limit) throw new Error(`Choose a file up to ${limit / 1000000} MB.`);
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await input.arrayBuffer());
       if (version === request) text.value = content;
     } catch (issue) {

@@ -1,4 +1,5 @@
 import { escapeHtml as h } from './format.js';
+import { can } from './access.js';
 import { link } from './site-content.js';
 import { mountWorkspace } from './workspace.js';
 import { mountSheet } from './boq-sheet.js';
@@ -19,6 +20,11 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     : 'Manage room quantities, rates and specifications, then save a BOQ revision.'}</p></div>`;
   if (!clientMode && !account) {
     root.innerHTML = pageLead + link('/designflow/sign-in?next=professional', 'Demo sign-in', 'primary');
+    return;
+  }
+  if (!clientMode && !can(account, 'professional') && !projectId) {
+    root.innerHTML = pageLead + '<p>Choose a professional, staff or administrator account to create BOQs.</p>'
+      + link('/designflow/sign-in?next=professional', 'Choose demo account', 'primary');
     return;
   }
 
@@ -51,8 +57,10 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     });
     root.querySelector('#sample-project').addEventListener('click', () => open('Sample residential project', true));
     root.querySelector('#resume-guest')?.addEventListener('click', () => {
-      const claimed = store.claimGuest();
-      if (claimed) location.hash = projectPath('client', claimed.id);
+      try {
+        const claimed = store.claimGuest();
+        if (claimed) location.hash = projectPath('client', claimed.id);
+      } catch (issue) { root.querySelector('#new-project [role=alert]').textContent = issue.message; }
     });
     root.insertAdjacentHTML('beforeend', '<div class="site-section stack"><div id="templates"></div><div id="restore"></div></div>');
     const openCopy = (project) => { location.hash = projectPath(project.mode, project.id); };
@@ -80,7 +88,7 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     }
   }
   const revisions = account ? store.listRevisions(project.id) : [];
-  const enquiries = !clientMode && account?.role === 'staff'
+  const enquiries = !clientMode && can(account, 'business')
     ? store.listEnquiries().filter(e => e.professionalId === project.id) : [];
   root.innerHTML = (clientMode ? '<div id="guide-root"></div>' : `<h1 class="boq-heading">Professional Workspace</h1>
     ${enquiries.length ? `<div class="actions project-tools">Linked enquiries ${enquiries.map(e =>

@@ -14,7 +14,7 @@ export function localDay(timestamp) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-function validateDate(value) {
+export function validateDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))
       || new Date(value).toISOString().slice(0, 10) !== value) throw new Error('Choose a valid calendar date.');
 }
@@ -26,6 +26,29 @@ export function quoteStatus(q, today) {
 
 export function quoteActions(q, today) {
   return transitions[quoteStatus(q, today)] ?? [];
+}
+
+// Phase 5 recorded the decision in the activity text. New entries carry the status too.
+export function verifyDecisions(q, events) {
+  let previous, approval, issue;
+  for (const event of events) {
+    const status = event.status ?? event.text.split(' · ').at(-1);
+    if ((previous ? !transitions[previous]?.includes(status) : status !== 'Draft')
+      || event.clientId !== q.client.id || event.channel !== 'Quotation'
+      || event.text !== `${q.number} · R${q.version} · ${status}`) {
+      throw new Error('Invalid quotation status history.');
+    }
+    if (status === 'Approved') approval = event;
+    if (status === 'Issued') issue = event;
+    previous = status;
+  }
+  if (!previous || previous !== q.status || (q.status === 'Accepted' && q.supersededBy)) {
+    throw new Error('The quotation conflicts with recorded decisions. Check the backup before continuing.');
+  }
+  const validTime = (value, start, end) => Date.parse(value) >= Date.parse(start) && Date.parse(value) <= Date.parse(end);
+  if (approval ? approval.actor !== q.approvedBy || !validTime(q.approvedAt, q.createdAt, approval.at)
+    : q.approvedAt || q.approvedBy) throw new Error('Missing or inconsistent quotation approval.');
+  if (issue ? !validTime(q.issuedAt, q.approvedAt, issue.at) : q.issuedAt) throw new Error('Invalid quotation issue history.');
 }
 
 export function dashboard({ leads, quotes, today }) {
@@ -124,7 +147,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
 
   function logQuote(state, quote) {
     activity(state, account(), now(), { clientId: quote.client.id, quoteId: quote.id,
-      channel: 'Quotation', text: `${quote.number} · R${quote.version} · ${quote.status}` });
+      channel: 'Quotation', status: quote.status, text: `${quote.number} · R${quote.version} · ${quote.status}` });
   }
 
   return {
@@ -138,7 +161,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
       const client = previous && find(state.clients, previous.id, 'Client');
       if (client && previous.version !== client.version) throw new Error('Client changed. Reopen before editing.');
       const saved = saveContact(state, fields, client);
-      write(state);
+      write(state, 'Client saved', saved.id);
       return saved;
     },
     linkClient(leadId, fields) {
@@ -155,7 +178,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
         entry.clientId = client.id;
         trackLead(state, entry, account(), now(), `Linked to ${client.name}`);
       }
-      write(state);
+      write(state, 'Client linked', lead.id);
       return client;
     },
     updateEnquiry(leadId, status, { followUp, version } = {}) {
@@ -167,7 +190,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
       lead.status = status;
       lead.followUp = followUp ?? lead.followUp ?? '';
       trackLead(state, lead, account(), now(), `${status} · ${lead.followUp ? 'Follow up ' + lead.followUp : 'No follow-up'}`);
-      write(state);
+      write(state, 'Enquiry updated', lead.id);
     },
     addActivity({ clientId, leadId, channel, text }) {
       const state = open();
@@ -176,7 +199,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
       else find(state.clients, clientId, 'Client');
       activity(state, account(), now(), { ...(leadId ? { leadId } : { clientId }), channel,
         text: required(text, 'a note or summary') });
-      write(state);
+      write(state, 'Activity logged', leadId || clientId);
     },
     createQuote({ revisionId, clientId, terms, validUntil, previousId, clientVersion }) {
       const state = open();
@@ -196,24 +219,30 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
         throw new Error('Choose the client linked to this BOQ.');
       }
       if (previous) {
+        verifyDecisions(previous, state.activity.filter(entry => entry.quoteId === previous.id));
         const status = quoteStatus(previous, localDay(at));
         if (['Issued', 'Accepted'].includes(status)) throw new Error('Withdraw an active issue first. Accepted quotations are locked.');
         if (previous.revisionId === revisionId && previous.terms === terms && previous.validUntil === validUntil
           && previous.client.version === client.version) throw new Error('This quotation already exists. Change the BOQ, terms or validity.');
       }
-      const quote = { id: id(), number: previous?.number ?? `Q-${String(state.quotes.filter(q => q.version === 1).length + 1).padStart(4, '0')}`,
+      if (!previous) {
+        state.quoteSequence++;
+        if (!Number.isSafeInteger(state.quoteSequence)) throw new Error('Quotation counter exhausted.');
+      }
+      const quote = { id: id(), number: previous?.number ?? `Q-${String(state.quoteSequence).padStart(4, '0')}`,
         version: (previous?.version ?? 0) + 1, createdAt: at, status: 'Draft', client: { ...client },
         revisionId, projectId: project.id, projectName: project.name, currency: project.currency,
         total: estimate.subtotal, terms, validUntil };
       if (previous) previous.supersededBy = quote.id;
       state.quotes.push(quote);
       logQuote(state, quote);
-      write(state);
+      write(state, 'Quotation drafted', quote.id);
       return quote;
     },
     changeQuote(quoteId, status, reviewed = false, expectedStatus) {
       const state = open();
       const q = find(state.quotes, quoteId, 'Quotation');
+      verifyDecisions(q, state.activity.filter(entry => entry.quoteId === q.id));
       const at = now();
       if (expectedStatus && q.status !== expectedStatus) throw new Error('Status changed. Reload before recording a decision.');
       if (!quoteActions(q, localDay(at)).includes(status)) throw new Error('Action unavailable. Review the current status and validity.');
@@ -232,7 +261,7 @@ export function staffActions({ read, write, requireStaff, account, findProject, 
       if (status === 'Issued') q.issuedAt = at;
       q.status = status;
       logQuote(state, q);
-      write(state);
+      write(state, 'Quotation ' + status.toLowerCase(), q.id);
       return q;
     },
   };
