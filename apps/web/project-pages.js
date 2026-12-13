@@ -80,7 +80,11 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     }
   }
   const revisions = account ? store.listRevisions(project.id) : [];
+  const enquiries = !clientMode && account?.role === 'staff'
+    ? store.listEnquiries().filter(e => e.professionalId === project.id) : [];
   root.innerHTML = (clientMode ? '<div id="guide-root"></div>' : `<h1 class="boq-heading">Professional Workspace</h1>
+    ${enquiries.length ? `<div class="actions project-tools">Linked enquiries ${enquiries.map(e =>
+      link('/designflow/enquiries?id=' + encodeURIComponent(e.id), h(e.topic), 'text-link')).join('')}</div>` : ''}
     <details class="site-card project-details"><summary><strong id="project-title">${h(project.name || 'Untitled project')}</strong> · Project details</summary>
       ${project.category ? `<p>Client brief · ${h(projectDescription(project))}</p>` : ''}
       <div class="toolbar">

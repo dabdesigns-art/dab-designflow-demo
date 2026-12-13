@@ -1,0 +1,74 @@
+.staff-menu { display: none; }
+.staff, .staff :is(.stack, .staff-columns, .staff-pair, .staff-row, .staff-filter) > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff .stack { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.staff nav { margin-bottom: 22px; }
+.staff nav a { text-decoration: none; border-bottom: 2px solid transparent; padding-block: 6px; }
+.staff nav a[aria-current] { color: var(--ivory); border-color: var(--gold); }
+.staff small { display: block; color: var(--neutral); font-size: .82rem; font-weight: 400; }
+.staff nav small { margin-left: auto; }
+.staff h1 { font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.2; }
+.staff-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.staff .primary { color: var(--black); white-space: normal; }
+.staff .secondary { color: var(--ivory); }
+.staff :is(.primary, .secondary) { min-height: 42px; }
+.staff details summary { color: var(--gold); cursor: pointer; padding-block: 8px; }
+.staff details[open] summary { margin-bottom: 12px; }
+.staff input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; vertical-align: middle; accent-color: var(--gold); }
+.staff .field-label { font-size: .87rem; }
+.staff :is(input, select, textarea) { background: var(--black); min-height: 42px; }
+.staff :is(.status-error:empty, [role=alert]:empty) { display: none; }
+.staff-columns, .staff-pair, .staff-filter, .staff-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.staff-columns { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
+.staff-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.staff-metrics a { text-decoration: none; color: var(--ivory); }
+.staff-metrics strong { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-variant-numeric: tabular-nums; }
+.staff-metrics a:hover { border-color: var(--gold); }
+.staff-filter { margin-bottom: 10px; }
+.staff .staff-row, .staff-event { padding-block: 14px; border-bottom: 1px solid var(--line); }
+.staff .staff-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; color: var(--ivory); text-decoration: none; align-items: center; }
+.staff-row:hover strong { color: var(--gold); }
+.staff-row small, .staff-event p { margin-top: 5px; }
+.staff-tag { color: var(--gold); background: var(--black); padding: 4px 9px; font-size: .82rem; border-radius: 6px; justify-self: start; }
+.staff-event p, .quote-terms { white-space: pre-wrap; }
+.quotation .staff-pair { margin-block: 16px; }
+.quotation .staff-pair h2 { margin: 3px 0; }
+.quotation .table-scroll { margin-top: 18px; }
+@media screen {
+  .quotation { border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 3vw, 34px); background: var(--charcoal); }
+  .quotation .staff-title { color: var(--gold); margin-bottom: 12px; }
+  .quotation .page-lead { padding-bottom: 15px; border-bottom: 1px solid var(--line); margin: 0; }
+}
+@media screen and (max-width: 1040px) {
+  .staff-columns { grid-template-columns: minmax(0,1fr); }
+}
+@media screen and (max-width: 690px) {
+  .staff-menu { display: inline-flex; font-size: .82rem; }
+  body:has(.staff-menu[aria-expanded="false"]) :is(.top-inner nav, .service-bar, .flow-nav) { display: none; }
+  .site-page:has(.staff) { padding-top: 12px; }
+  .staff-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .staff-pair, .staff-filter, .staff .staff-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .staff .site-card { padding: 12px; }
+  .staff .actions { gap: 8px 12px; }
+  .staff nav small { margin-left: 0; }
+  .staff :is(input, select) { font-size: 1rem; }
+  .staff-row > span:empty { display: none; }
+  .staff .quotation .bill, .quotation .bill tbody { display: block; min-width: 0; }
+  .quotation .bill :is(thead, colgroup) { display: none; }
+  .quotation .bill tr { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); border-block: 1px solid var(--line); padding-block: 10px; }
+  .quotation .bill tr td { text-align: left; border: none; padding: 4px; }
+  .quotation .bill td:nth-child(3) { grid-column: 1/-1; }
+  .quotation .bill td:first-child::before { content: "#"; }
+  .quotation .bill td:nth-child(4)::before { content: "Qty "; }
+  .quotation .bill td:nth-child(5)::before { content: "Unit "; }
+  .quotation .bill td:nth-child(6)::before { content: "Demo rate "; }
+  .quotation .bill td:nth-child(7)::before { content: "Amount "; }
+}
+@media print {
+  .staff #staff-page { display: block; }
+  .staff .quotation h1 { font-size: 18pt; }
+  .staff .quotation, .staff .quotation * { color: black; }
+  .quotation .staff-pair { break-inside: avoid; }
+}

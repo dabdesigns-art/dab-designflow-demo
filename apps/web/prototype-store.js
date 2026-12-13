@@ -5,7 +5,8 @@ import { tradeTotals } from './boq.js';
 import { instantiate, projectBackup, restoreCopy, templateFrom } from './portable.js';
 import { guideIssue, serviceTotals } from './client-requirements.js';
 
-export const enquiryStatuses = ['New', 'In review', 'Consultation planned', 'BOQ in progress', 'Awaiting client', 'Closed'];
+import { contactDetails, duplicateContact, relatedLeads, staffActions, trackLead } from './staff-store.js';
+export { enquiryStatuses } from './staff-store.js';
 
 export const demoAccounts = Object.freeze([
   Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
@@ -123,6 +124,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
 
   return {
     account,
+    ...staffActions({ read, write, requireStaff, account, findProject, id, now }),
     signIn(accountId) {
       if (!demoAccounts.some((entry) => entry.id === accountId)) throw new Error('Unknown demo account.');
       session.setItem(sessionKey, accountId);
@@ -268,20 +270,29 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       else entries[index] = saved;
       write(state);
     },
-    recordEnquiry({ topic, message, revisionId, purpose = 'quotation' }) {
+    recordEnquiry({ topic, message, revisionId, purpose = 'quotation', contact = {}, clientId }) {
       const state = read();
+      if (clientId) {
+        requireStaff();
+        if (revisionId || !state.clients?.some(c => c.id === clientId)) throw new Error('Choose an existing client.');
+        contact = state.clients.find(c => c.id === clientId);
+      }
+      contact = contactDetails(contact);
+      if (!topic?.trim() || !message?.trim()) throw new Error('Enter a topic and a message.');
       const revision = revisionId && state.revisions.find(({ id }) => id === revisionId);
       if (revisionId && !revision) throw new Error('Estimate revision unavailable.');
       if (revision) findProject(state, revision.project.id);
       if (!['quotation', 'consultation'].includes(purpose)) throw new Error('Choose a request type.');
-      const previous = revision && state.enquiries.find((entry) =>
+      const previous = !revision ? duplicateContact(state.enquiries, topic, message, contact) : state.enquiries.find((entry) =>
         entry.revisionId === revision.id && (entry.purpose ?? 'quotation') === purpose);
       if (previous) return { id: previous.id, duplicate: true };
-      const related = revision && state.enquiries.find((entry) => entry.revisionId === revision.id && entry.professionalId);
+      const related = revision && state.enquiries.find((entry) => entry.revisionId === revision.id && (entry.professionalId || entry.clientId));
+      clientId ||= related?.clientId;
       const entry = {
         id: id(), topic, message, revisionId: revision?.id ?? null, purpose: revision ? purpose : 'contact',
         createdAt: now(), status: 'New',
-        ...(related ? { professionalId: related.professionalId } : {}),
+        ...(related?.professionalId ? { professionalId: related.professionalId } : {}),
+        ...(clientId ? { clientId } : {}), ...(!revision ? { contact } : {}),
       };
       state.enquiries.push(entry);
       write(state);
@@ -290,16 +301,20 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     getEnquiryRevision(enquiryId) {
       return submittedRevision(read(), enquiryId);
     },
-    convertEnquiry(enquiryId) {
+    convertEnquiry(enquiryId, name) {
+      requireStaff();
       const state = read();
-      const revision = submittedRevision(state, enquiryId);
-      const related = state.enquiries.filter((entry) => entry.revisionId === revision.id);
+      const lead = state.enquiries.find(e => e.id === enquiryId);
+      if (!lead) throw new Error('Enquiry unavailable.');
+      const related = relatedLeads(state, lead);
       const linked = related.find((entry) => entry.professionalId);
       if (linked) return findProject(state, linked.professionalId);
-      const project = copy(revision.project);
+      const revision = lead.revisionId && submittedRevision(state, enquiryId);
+      if (!revision && (!lead.clientId || !name?.trim())) throw new Error('Link a client and enter a project name first.');
+      const project = revision ? copy(revision.project) : newProject(name.trim(), 'professional');
       Object.assign(project, {
         id: id(), ownerId: account().id, mode: 'professional', draftVersion: 0,
-        name: `${project.name} · Review ${revision.number}`,
+        name: revision ? `${project.name} · Review ${revision.number}` : project.name,
       });
       delete project.step;
       for (const room of project.spaces) for (const item of room.items) delete item.useRoomSize;
@@ -307,6 +322,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       for (const entry of related) {
         entry.professionalId = project.id;
         if (entry.status !== 'Closed') entry.status = 'BOQ in progress';
+        trackLead(state, entry, account(), now(), `Professional BOQ created · ${project.name}`);
       }
       write(state);
       return copy(project);
@@ -314,15 +330,6 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     listEnquiries() {
       requireStaff();
       return read().enquiries.reverse();
-    },
-    updateEnquiry(enquiryId, status) {
-      requireStaff();
-      if (!enquiryStatuses.includes(status)) throw new Error('Unknown enquiry status.');
-      const state = read();
-      const enquiry = state.enquiries.find(({ id }) => id === enquiryId);
-      if (!enquiry) throw new Error('Enquiry unavailable.');
-      enquiry.status = status;
-      write(state);
     },
   };
 }

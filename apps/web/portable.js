@@ -61,7 +61,7 @@ function validateProject(project) {
   return calculateEstimate(project);
 }
 
-function equal(a, b) {
+export function equal(a, b) {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
