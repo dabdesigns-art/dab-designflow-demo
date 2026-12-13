@@ -253,11 +253,18 @@ export function mountGuide(container, { project, account, getLibraries, persist,
   function render() {
     const step = project.step;
     for (const control of container.querySelectorAll('[data-step]')) {
+      control.classList.toggle('passed', Number(control.dataset.step) < step);
       if (Number(control.dataset.step) === step) control.setAttribute('aria-current', 'step');
       else control.removeAttribute('aria-current');
     }
     const titles = ['Tell us about your project', 'Which rooms need work?', 'What would you like in each room?', 'Review your requirements'];
-    stage.innerHTML = `<div><p class="project-label">Step ${step + 1} of 4</p><h1 tabindex="-1">${titles[step]}</h1></div>`;
+    const help = [
+      'Use a fictional name. A budget is optional and does not change the estimate.',
+      'Add each room once. Enter feet and inches separately or select a metric unit.',
+      'Choose services for each room and check the units before entering dimensions.',
+      'Check room sizes and selections. You can revisit any step before saving.',
+    ];
+    stage.innerHTML = `<div><p class="project-label">Step ${step + 1} of 4</p><h1 tabindex="-1">${titles[step]}</h1><p class="guide-help">${help[step]}</p></div>`;
     if (step === 0) projectStep();
     if (step === 1) roomStep();
     if (step === 2) serviceStep();

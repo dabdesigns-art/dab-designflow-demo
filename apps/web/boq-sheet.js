@@ -50,6 +50,10 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
   const $ = (selector) => container.querySelector(selector);
   const warnings = libraries.items.map((entry) => catalogueIssue(libraries, entry)).filter(Boolean);
   container.innerHTML = `<section class="boq stack">
+    <div class="sheet-overview"><div class="sheet-total actions"><span id="visible"></span><strong id="grand"></strong></div>
+      <details><summary>Keyboard shortcuts</summary>
+        <p>Tab across · Enter / Shift+Enter down or up · Alt+↑ / ↓ reorder within a room · Ctrl+Z / Ctrl+Shift+Z undo or redo in this sheet session.</p>
+      </details></div>
     <div class="toolbar">
       <label class="field">Item library<select id="source"><option value="">Custom item</option>
         ${libraries.items.map((entry) => option(entry.id, entry.name)).join('')}</select></label>
@@ -76,12 +80,12 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
         <option value="rate">Set demo rate</option><option value="delete">Delete items</option></select>
       <span id="bulk-entry"></span><button id="apply" class="secondary">Apply to selected</button>
     </div>
-    <small>Tab across · Enter / Shift+Enter down or up · Alt+↑ / ↓ reorder within a room · Ctrl+Z / Ctrl+Shift+Z undo or redo in this sheet session. Changing a unit clears its rate.</small>
+    <small>Changing a unit clears its rate. Save a revision to preserve quantities and rates.</small>
     <p class="status-error" role="alert" id="sheet-error"></p>
     <div id="pager" class="actions" hidden><button class="secondary" id="prev">Previous</button>
       <span id="page-count"></span><button class="secondary" id="next">Next</button></div>
-    <div class="sheet-scroll"><table aria-label="Bill of quantities"><thead><tr>${headings.map((name) => `<th>${name}</th>`).join('')}</tr></thead></table></div>
-    <div class="sheet-total actions"><span id="visible"></span><strong id="grand"></strong></div>
+    <div class="sheet-scroll" tabindex="0" role="region" aria-label="Scrollable BOQ editor"><table aria-label="Bill of quantities"><thead><tr>${headings.map((name) => `<th>${name}</th>`).join('')}</tr></thead></table></div>
+    <div id="end-total" class="report-total" aria-hidden="true"></div>
     <dialog class="panel stack" aria-labelledby="edit-title"></dialog>
     <dialog class="panel stack transfer" id="import-dialog" aria-labelledby="import-title"></dialog>
   </section>`;
@@ -101,6 +105,7 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
     $('#visible').textContent = `${visible.length} of ${rows.length} items · Visible subtotal ${money(subtotalRows(visible))}`;
     $('#grand').textContent = `Grand total ${money(subtotalRows(rows))}`;
     if (rows.some((row) => row.error)) $('#grand').textContent += ' · Check incomplete items';
+    $('#end-total').textContent = $('#grand').textContent;
   }
   function refresh(row, changed = false) {
     const result = (!changed && results.get(row.item)) || evaluateRow(row.item, row.room.id);

@@ -1,3 +1,4 @@
+import { feedback } from './interface.js';
 import { escapeHtml as h } from './format.js';
 import { backupLimit } from './business-backup.js';
 import { schemaVersion } from './persistence.js';
@@ -21,6 +22,11 @@ export function renderRecovery(root, store, refresh) {
   root.innerHTML = `<div class="staff stack">
     <div class="staff-title"><h1>Business backup</h1><small>Demo administrator · Schema ${schemaVersion}</small></div>
     <p>Local browser data only. This unencrypted file includes all account projects, client contacts and staff history. Keep it private. Sessions and unclaimed guest drafts stay out of the file.</p>
+    <nav class="actions" aria-label="Backup tasks">
+      <button class="secondary" data-section="import-business">Restore from file</button>
+      <button class="secondary" data-section="copies">View datasets</button>
+      ${info ? '<button class="secondary" data-section="audit-log">Recent activity</button>' : ''}
+    </nav>
     <div class="staff-columns">
       <section class="site-card stack">
         <h2>${active ? 'Recovery copy · ' + h(active.slice(0, 12)) : 'Original dataset'}</h2>
@@ -40,13 +46,19 @@ export function renderRecovery(root, store, refresh) {
       <div><button class="secondary" id="verify-business">Validate & preview</button></div>
       <div id="validated"></div>
     </section>
-    ${info ? `<section class="site-card"><h2>Recent audit history</h2>
+    ${info ? `<section class="site-card" id="audit-log"><h2>Recent audit history</h2>
       <small>Latest 50 recorded actions in this dataset. Earlier prototype actions may have no audit entries.</small>
       ${info.audit.map(e => `<div class="staff-event"><strong>${h(e.action)}</strong><small>${h(e.at)} · ${h(e.actor)} · ${h(e.target)}</small></div>`).join('') || '<p>No actions recorded yet.</p>'}
     </section>` : ''}
   </div>`;
   const $ = selector => root.querySelector(selector);
   const copies = $('#copies');
+  for (const control of root.querySelectorAll('[data-section]')) control.onclick = () => {
+    const target = $('#' + control.dataset.section);
+    target.tabIndex = -1;
+    target.focus();
+    target.scrollIntoView({ block: 'start' });
+  };
   function list() {
     copies.innerHTML = active ? '<button class="secondary" data-token="">Return to original dataset</button>' : '';
     try {
@@ -73,6 +85,7 @@ export function renderRecovery(root, store, refresh) {
   async function validate() {
     reset();
     const request = generation;
+    preview.innerHTML = '<p role="status" data-state="loading">Checking the backup and saved totals…</p>';
     try {
       const result = await store.previewBusiness(source());
       if (request !== generation || !root.isConnected) return;
@@ -101,26 +114,33 @@ export function renderRecovery(root, store, refresh) {
           confirm.disabled = button.disabled = false;
         }
       };
-    } catch (issue) { if (request === generation) error.textContent = issue.message; }
+    } catch (issue) { if (request === generation) { preview.replaceChildren(); error.textContent = issue.message; } }
   }
   $('#verify-business').onclick = validate;
   for (const button of root.querySelectorAll('#export-business, #preview-local')) {
     button.onclick = async () => {
       const status = $('#export-result');
+      const controls = root.querySelectorAll('#export-business, #preview-local');
+      controls.forEach(control => { control.disabled = true; });
+      feedback(status, 'Preparing the local backup…', 'loading');
+      const start = generation;
       try {
         const json = await store.exportBusiness();
         if (!root.isConnected) return;
         if (button.id === 'export-business') {
           downloadText(json, `designflow-business-v1-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
-          status.textContent = 'Download requested. Keep the file outside browser storage and verify it before relying on it.';
+          feedback(status, 'Download requested. Keep the file outside browser storage and verify it before relying on it.');
         } else {
+          if (start !== generation) return feedback(status, 'The input changed. Your selection was kept.');
+          feedback(status, 'Test started. Review the validation result below.');
           panel.querySelector('[type=file]').value = '';
           const input = panel.querySelector('textarea');
           input.value = json;
           input.dispatchEvent(new Event('input'));
           await validate();
         }
-      } catch (issue) { status.textContent = issue.message; }
+      } catch (issue) { feedback(status, issue.message, 'error'); }
+      finally { controls.forEach(control => { control.disabled = false; }); }
     };
   }
 }

@@ -23,9 +23,12 @@ export function bindSource(root, invalidate, limit = 5000000) {
   const file = root.querySelector('[type=file]');
   const text = root.querySelector('textarea');
   const status = root.querySelector('[role=alert]');
+  text.parentElement.insertAdjacentHTML('afterend', '<p role="status" data-source-state></p>');
+  const progress = root.querySelector('[data-source-state]');
   let version = 0;
   function reset() {
     version++;
+    progress.textContent = '';
     status.textContent = '';
     invalidate();
   }
@@ -39,10 +42,15 @@ export function bindSource(root, invalidate, limit = 5000000) {
     try {
       if (!input.name.toLowerCase().endsWith(file.accept)) throw new Error(`Choose a ${file.accept} file. Native Excel workbooks are unsupported.`);
       if (input.size > limit) throw new Error(`Choose a file up to ${limit / 1000000} MB.`);
+      progress.textContent = 'Reading file…';
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await input.arrayBuffer());
-      if (version === request) text.value = content;
+      if (version === request) {
+        reset();
+        text.value = content;
+        progress.textContent = 'File loaded. Review the contents before continuing.';
+      }
     } catch (issue) {
-      if (version === request) status.textContent = issueText(issue);
+      if (version === request) { progress.textContent = ''; status.textContent = issueText(issue); }
     }
   };
   return () => text.value;

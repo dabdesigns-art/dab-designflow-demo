@@ -1,3 +1,4 @@
+import { filterList, feedback } from './interface.js';
 import { isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
 import { catalogueIssue, validateRateUnit } from './catalogue.js';
 import { measurementLabels } from './estimate-draft.js';
@@ -42,22 +43,31 @@ export function renderLibrary(root, store, key, entryId, refresh) {
   const entry = data[key].find(({ id }) => id === entryId) ?? {};
   const path = `/designflow/libraries?library=${key}`;
   root.innerHTML = `<div class="page-lead"><h1>Libraries</h1><p>Reusable synthetic items, materials and demonstration rates. Changes apply when adding items to a project.</p></div>
-    <div class="actions">${Object.entries(libraries).map(([type, label]) => link(`/designflow/libraries?library=${type}`, label, 'secondary')).join('')}</div>
-    <section class="site-section dashboard-grid">
-      <div class="site-card"><h2>${libraries[key]}</h2><ul>
-        ${data[key].map((record) => `<li>${link(`${path}&entry=${encodeURIComponent(record.id)}`, h(record.name))}
+    <nav class="actions" aria-label="Library categories">${Object.entries(libraries).map(([type, label]) =>
+      `<a class="secondary" href="#/designflow/libraries?library=${type}" ${type === key ? 'aria-current="page"' : ''}>${label} (${data[type].length})</a>`).join('')}</nav>
+    <p role="status" id="library-notice"></p>
+    <section class="site-section project-grid library-grid">
+      <div class="site-card stack"><h2>${libraries[key]}</h2><ul class="record-links">
+        ${data[key].map((record) => `<li>${link(`${path}&entry=${encodeURIComponent(record.id)}`, h(record.name), record.id === entry.id ? 'selected-record' : 'text-link')}
+          ${key === 'rates' ? `<small>₹${h(record.amount)} / ${h(rateUnitLabel(record.unit))}</small>` : ''}
           ${key === 'items' && catalogueIssue(data, record) ? `<div class="status-error">${h(catalogueIssue(data, record))}</div>` : ''}</li>`).join('')}
-      </ul>${link(path, 'Add entry', 'secondary')}</div>
+      </ul>${!data[key].length ? '<p class="empty-state">No entries yet. Add the first one here.</p>' : ''}<button type="button" id="new-entry" class="secondary">Add entry</button></div>
       <form class="site-card form-layout">
-        <h2>${entry.id ? 'Edit entry' : 'New entry'}</h2>
+        <h2 tabindex="-1">${entry.id ? 'Edit entry' : 'New entry'}</h2>
         ${input('Name', 'name', entry.name)}${fields(key, entry, data)}
         <p role="status" class="status-error"></p>
         <div><button class="primary">Save library entry</button></div>
       </form>
     </section>`;
+  filterList(root, '.record-links', 'Search this library');
+  root.querySelector('#new-entry').onclick = () => {
+    if (entry.id) location.hash = path + '&new=1';
+    else root.querySelector('input[name=name]').focus();
+  };
   const form = root.querySelector('form');
   const status = form.querySelector('[role="status"]');
   const save = form.querySelector('button');
+  if (entry.id) form.querySelector('h2').dataset.routeFocus = '';
   // An unmatched value must not fall back to the browser's first option on save.
   function retainUnknown(field, value) {
     const control = form.elements.namedItem(field);
@@ -114,9 +124,11 @@ export function renderLibrary(root, store, key, entryId, refresh) {
       if (key === 'packages') values.itemIds = new FormData(form).getAll('itemIds');
       if (key === 'items') values.materialOptions = new FormData(form).getAll('materialOptions');
       store.saveLibraryEntry(key, { ...values, id: entry.id });
-      if (location.hash !== `#${path}`) location.hash = path;
-      else refresh();
-      root.querySelector('[role="status"]')?.replaceChildren('Library entry saved.');
+      if (location.hash !== '#' + path) history.replaceState(null, '', '#' + path);
+      refresh();
+      const notice = document.querySelector('#library-notice');
+      feedback(notice, 'Library entry saved. Existing BOQ lines and revisions are unchanged.');
+      notice.scrollIntoView({ block: 'nearest' });
     } catch (error) {
       status.textContent = error.userMessage ?? error.message;
     }

@@ -2,7 +2,7 @@ import { escapeHtml as h } from './format.js';
 import { clientReport } from './client-report.js';
 import { projectPath } from './project-pages.js';
 import { link } from './site-content.js';
-import { channels, dashboard, enquiryStatuses } from './staff-store.js';
+import { channels, dashboard, enquiryStatuses, localDay } from './staff-store.js';
 import { clientLink, clientSelect, contactFields, field, filters, go, money, note, onForm,
   options, quoteRows, route, staffLink, submit } from './staff-ui.js';
 import { quotations } from './quotation-page.js';
@@ -16,9 +16,9 @@ const newLead = client => staffLink('enquiries', 'New enquiry', client ? { new: 
 
 function leadRows(data, leads) {
   return leads.map(e => `<a class="staff-row" href="#${route('enquiries', { id: e.id })}">
-    <span><strong>${h(e.topic)}</strong><small>${h(nameOf(data, e))} · ${h(e.createdAt.slice(0, 10))}</small></span>
+    <span><strong>${h(e.topic)}</strong><small>${h(nameOf(data, e))} · ${h(localDay(e.createdAt))}</small></span>
     <span>${e.followUp && e.status !== 'Closed' ? `${e.followUp < data.today ? 'Overdue' : 'Follow up'} · ${h(e.followUp)}` : ''}</span>
-    <span class="staff-tag">${h(e.status)}</span></a>`).join('') || '<p>No enquiries here yet.</p>';
+    <span class="staff-tag">${h(e.status)}</span></a>`).join('') || '<p class="empty-state">No enquiries here yet. Add an enquiry or record a sample from Contact.</p>';
 }
 
 function overview(root, { data }) {
@@ -28,6 +28,11 @@ function overview(root, { data }) {
     `<a class="site-card" href="#${route(page, params)}"><small>${label}</small><strong>${value}</strong></a>`;
   root.innerHTML = `<div class="staff-title"><div><small>Studio overview · ${data.today}</small><h1>Staff dashboard</h1></div>
     <div class="actions">${staffLink('clients', 'Add client', { new: 1 })}${newLead()}</div></div>
+    <div class="actions staff-shortcuts">
+      ${staffLink('enquiries', 'Follow-ups due (' + due.length + ')', { view: 'due' })}
+      ${staffLink('quotations', 'Review drafts (' + review.length + ')', { status: 'Draft' })}
+      ${staffLink('professional', 'Open BOQ projects')}
+    </div>
     <div class="staff-metrics">
       ${metric('Open enquiries', open.length, 'enquiries', { view: 'open' })}
       ${metric('Follow-ups due', due.length, 'enquiries', { view: 'due' })}

@@ -47,7 +47,7 @@ export function onForm(root, selector, action) {
 export function quoteRows(quotes, today) {
   return quotes.map(q => `<a class="staff-row" href="#${route('quotations', { id: q.id })}">
     <span><strong>${h(quoteName(q))} · ${h(q.client.name)}</strong><small>${h(q.projectName)} · Valid through ${h(q.validUntil)}</small></span>
-    <span>${money(q.currency, q.total)}</span><span class="staff-tag">${quoteStatus(q, today)}</span></a>`).join('') || '<p>No quotations here yet.</p>';
+    <span>${money(q.currency, q.total)}</span><span class="staff-tag">${quoteStatus(q, today)}</span></a>`).join('') || '<p class="empty-state">No quotations here yet. Prepare one from a saved professional BOQ revision.</p>';
 }
 
 export function filters(root, label, records, draw, statuses = [], active = '') {
@@ -60,7 +60,7 @@ export function filters(root, label, records, draw, statuses = [], active = '') 
     const status = panel.querySelector('select')?.value;
     const rows = records.filter(r => (!status || status === r.status) && r.search.toLowerCase().includes(search));
     panel.querySelector('[role=status]').textContent = `${rows.length} of ${records.length} records`;
-    panel.querySelector('.staff-results').innerHTML = rows.length ? draw(rows.map(r => r.record)) : '<p>No matching records.</p>';
+    panel.querySelector('.staff-results').innerHTML = rows.length ? draw(rows.map(r => r.record)) : records.length ? '<p class="empty-state">No matches. Clear your search or change the status filter.</p>' : '<p class="empty-state">No records in this view yet.</p>';
   }
   panel.oninput = refresh;
   refresh();

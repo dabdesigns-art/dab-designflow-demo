@@ -1,3 +1,4 @@
+import { filterList } from './interface.js';
 import { escapeHtml as h } from './format.js';
 import { can } from './access.js';
 import { link } from './site-content.js';
@@ -31,17 +32,18 @@ export function renderProjectPage(root, { store, mode, projectId }) {
   if (account && !projectId) {
     const saved = store.listProjects().filter((entry) => entry.mode === mode);
     root.innerHTML = pageLead + `
-      <div class="site-card stack">
+      <div class="project-grid"><div class="site-card stack">
         <h2>Projects in this browser</h2>
         ${clientMode && store.hasGuest() ? '<button class="secondary" id="resume-guest">Continue guest draft with this account</button>' : ''}
         ${saved.length ? `<ul class="record-links">${saved.map((project) => `<li>${link(projectPath(mode, project.id), h(project.name?.trim() || 'Untitled project'))}</li>`).join('')}</ul>`
-          : '<p class="muted">Create a project to get started.</p>'}
-        <form id="new-project" class="form-layout">
+          : '<p class="empty-state">No saved projects in this workspace yet. Create a project or explore the sample.</p>'}</div>
+        <form id="new-project" class="form-layout site-card"><h2>New project</h2><p>Use fictional details. Each sample opens as a separate project.</p>
           <label class="field"><span class="field-label">Project name</span><input name="name" required maxlength="100" placeholder="Demo project"></label>
           <p class="status-error" role="alert"></p>
           <div class="actions"><button class="primary">Create project</button><button type="button" class="secondary" id="sample-project">Open sample project</button></div>
         </form>
       </div>`;
+    filterList(root, '.record-links', 'Find a project');
     const open = (name, sample) => {
       try {
         if (!name) throw new Error('Enter a project name.');
@@ -90,7 +92,9 @@ export function renderProjectPage(root, { store, mode, projectId }) {
   const revisions = account ? store.listRevisions(project.id) : [];
   const enquiries = !clientMode && can(account, 'business')
     ? store.listEnquiries().filter(e => e.professionalId === project.id) : [];
-  root.innerHTML = (clientMode ? '<div id="guide-root"></div>' : `<h1 class="boq-heading">Professional Workspace</h1>
+  root.innerHTML = (clientMode ? '<div id="guide-root"></div>' : `<div class="staff-title"><h1 class="boq-heading">Professional Workspace</h1>
+    <div class="actions">${link('/designflow/professional', 'All projects', 'text-link')}
+      <button class="secondary" id="go-revisions">Revisions (${revisions.length})</button></div></div>
     ${enquiries.length ? `<div class="actions project-tools">Linked enquiries ${enquiries.map(e =>
       link('/designflow/enquiries?id=' + encodeURIComponent(e.id), h(e.topic), 'text-link')).join('')}</div>` : ''}
     <details class="site-card project-details"><summary><strong id="project-title">${h(project.name || 'Untitled project')}</strong> · Project details</summary>
@@ -116,11 +120,11 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     ${clientMode ? '' : `<div class="actions report-view"><button id="sheet-view" class="secondary">BOQ sheet</button>
       <button id="room-view" class="secondary">Room editor</button><small>Manage rooms in Room editor</small></div>`}
     <div id="room-workspace"></div>
-    <section class="site-section" ${account ? '' : 'hidden'}>
+    <section id="saved-versions" tabindex="-1" class="site-section" ${account ? '' : 'hidden'}>
       <h2>${clientMode ? 'Saved estimates' : 'Estimate revisions'}</h2>
       ${account
         ? `<div class="actions">${clientMode ? '' : '<button class="primary" id="save-revision">Save estimate revision</button>'}${link(`/designflow/${mode}`, 'Back to projects', 'secondary')}</div>
-           ${revisions.length ? `<ul class="record-links">${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(revision.createdAt.slice(0, 10))}`)}</li>`).join('')}</ul>` : ''}`
+           ${revisions.length ? `<ul class="record-links">${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(revision.createdAt.slice(0, 10))}`)}</li>`).join('')}</ul>` : '<p class="empty-state">No saved revisions yet. Save an estimate to keep a copy of the current quantities and rates.</p>'}`
         : ''}
       <p role="status" id="project-status" class="status-error"></p>
     </section>`;
@@ -157,6 +161,11 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     });
     return;
   }
+  root.querySelector('#go-revisions').onclick = () => {
+    const versions = root.querySelector('#saved-versions');
+    versions.focus();
+    versions.scrollIntoView({ block: 'start' });
+  };
   let workspace;
   function switchView(sheet) {
     const container = root.querySelector('#room-workspace');
