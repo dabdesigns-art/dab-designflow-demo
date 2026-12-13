@@ -14,6 +14,17 @@
 .boq { margin-block: 18px; font-size: .9rem; }
 .boq .toolbar > :is(input, select, label, span) { width: auto; max-width: 100%; }
 .boq .toolbar > :is(input, select) { flex: 1 1 130px; }
+.project-tools { margin-top: 14px; }
+.project-tools > div, .transfer .stack, .transfer .dashboard-grid { min-width: 0; }
+.site-page summary { cursor: pointer; color: var(--gold); }
+.site-page summary + :is(.toolbar,.stack) { margin-top: 12px; }
+.transfer { color: var(--ivory); width: min(94vw, 880px); max-height: 92dvh; overflow-wrap: anywhere; }
+.transfer::backdrop { background: rgb(0 0 0 / 72%); }
+.transfer .dashboard-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); }
+.transfer .preview-rows { max-height: 40vh; }
+.preview-rows table { min-width: 680px; }
+.preview-rows th { position: sticky; top: 0; background: var(--charcoal); }
+.boq [hidden], .project-tools [hidden] { display: none; }
 .boq #action { flex: 0 1 180px; }
 .boq :is(#grand,#visible) { overflow-wrap: anywhere; }
 .boq input[type=checkbox] { width: 18px; min-height: 18px; margin: 0; vertical-align: middle; accent-color: var(--gold); }

@@ -2,6 +2,7 @@ import { calculateEstimate, EstimationItemError } from '../../src/estimation/est
 import { createSampleProject } from './estimate-draft.js';
 import { validateLibraryEntry } from './catalogue.js';
 import { tradeTotals } from './boq.js';
+import { instantiate, projectBackup, restoreCopy, templateFrom } from './portable.js';
 
 export const demoAccounts = Object.freeze([
   Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
@@ -64,6 +65,21 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
   function findProject(state, projectId, user = requireAccount()) {
     const entry = state.projects.find((project) => project.id === projectId && project.ownerId === user.id);
     if (!entry) throw new Error('This project is unavailable to the current demo account.');
+    return entry;
+  }
+
+  function librariesFor(state, projectId) {
+    return state.projectLibraries?.find((entry) => entry.projectId === projectId)?.libraries ?? state.libraries;
+  }
+
+  function ownedTemplates(state) {
+    const user = requireAccount();
+    return (state.templates ?? []).filter((entry) => entry.ownerId === user.id);
+  }
+
+  function getTemplate(state, templateId) {
+    const entry = ownedTemplates(state).find((template) => template.id === templateId);
+    if (!entry) throw new Error('Template unavailable to this account.');
     return entry;
   }
 
@@ -161,7 +177,57 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       findProject(state, revision.project.id);
       return revision;
     },
-    getLibraries() { return read().libraries; },
+    getLibraries(projectId) {
+      const state = read();
+      if (projectId) findProject(state, projectId);
+      return librariesFor(state, projectId);
+    },
+    backup(projectId) {
+      const state = read();
+      const project = findProject(state, projectId);
+      return projectBackup(project, librariesFor(state, projectId),
+        state.revisions.filter((revision) => revision.project.id === projectId));
+    },
+    restore(data, name) {
+      const state = read();
+      const ownerId = requireAccount().id;
+      if (state.projects.some((p) => p.ownerId === ownerId && p.name.trim().toLowerCase() === name.trim().toLowerCase())) {
+        throw new Error('That project name is in use. Choose a new name for the copy.');
+      }
+      const { project, libraries, revisions } = restoreCopy(data, name, ownerId, id);
+      state.projects.push(project);
+      state.revisions.push(...revisions);
+      (state.projectLibraries ??= []).push({ projectId: project.id, libraries });
+      write(state);
+      return copy(project);
+    },
+    listTemplates() { return ownedTemplates(read()); },
+    getTemplate(templateId) { return getTemplate(read(), templateId); },
+    saveTemplate(source, name, { scope, target, existing, sourceScope } = {}) {
+      const state = read();
+      const ownerId = requireAccount().id;
+      const previous = existing && getTemplate(state, existing.id);
+      if (previous && previous.version !== existing.version) throw new Error('Template changed. Reopen it before editing.');
+      const draft = templateFrom(source, name, scope, target);
+      if (ownedTemplates(state).some((t) => t.id !== previous?.id && t.name.toLowerCase() === draft.name.toLowerCase())) {
+        throw new Error('Choose a different template name.');
+      }
+      const next = { ...draft, scope: previous?.scope ?? sourceScope ?? draft.scope, id: previous?.id ?? id(),
+        ownerId, version: (previous?.version ?? 0) + 1 };
+      if (previous) state.templates[state.templates.indexOf(previous)] = next;
+      else (state.templates ??= []).push(next);
+      write(state);
+      return copy(next);
+    },
+    createFromTemplate(templateId, name) {
+      const state = read();
+      const template = getTemplate(state, templateId);
+      if (!name.trim()) throw new Error('Enter a name for the new project.');
+      const project = { ...newProject(name.trim(), 'professional'), ...instantiate(template, id), ownerId: requireAccount().id };
+      state.projects.push(project);
+      write(state);
+      return copy(project);
+    },
     saveLibraryEntry(library, entry) {
       requireStaff();
       const state = read();

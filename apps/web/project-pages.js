@@ -3,6 +3,8 @@ import { link } from './site-content.js';
 import { mountWorkspace } from './workspace.js';
 import { mountSheet } from './boq-sheet.js';
 import { describeIssue } from './estimate-draft.js';
+import { mountRestore, downloadText } from './transfer-ui.js';
+import { mountTemplates, mountTemplateSave } from './templates.js';
 
 export const projectPath = (mode, id) => `/designflow/${mode}?project=${encodeURIComponent(id)}`;
 export const reportPath = (id) => `/designflow/report?revision=${encodeURIComponent(id)}`;
@@ -46,6 +48,10 @@ export function renderProjectPage(root, { store, mode, projectId }) {
       open(name, false);
     });
     root.querySelector('#sample-project').addEventListener('click', () => open('Sample residential project', true));
+    root.insertAdjacentHTML('beforeend', '<div class="site-section stack"><div id="templates"></div><div id="restore"></div></div>');
+    const openCopy = (project) => { location.hash = projectPath(project.mode, project.id); };
+    if (!clientMode) mountTemplates(root.querySelector('#templates'), store, openCopy);
+    mountRestore(root.querySelector('#restore'), store, openCopy);
     return;
   }
 
@@ -75,6 +81,16 @@ export function renderProjectPage(root, { store, mode, projectId }) {
       <label class="field"><span class="field-label">Project notes</span><textarea id="project-notes" maxlength="1000">${h(project.notes)}</textarea></label>
     ${clientMode ? '</div>' : '</details>'}
     <p id="save-error" class="status-error" role="alert"></p>
+    ${account ? `<div class="actions project-tools">
+      <button class="secondary" id="backup">Project backup</button>
+      ${clientMode ? '' : '<div id="template-tools"></div>'}
+      </div>
+      <dialog class="panel transfer" id="backup-dialog" aria-label="Project backup">
+        <div class="stack"><h2>Project backup · Version 1</h2>
+        <p>Includes the project, saved revisions and a copy of its available demo libraries. Restore from the projects page.</p>
+        <label class="field">Backup JSON<textarea readonly rows="5"></textarea></label>
+        <div class="actions"><button class="primary" id="download-backup">Download JSON</button>
+        <button class="secondary" id="close-backup">Close</button></div></div></dialog>` : ''}
     ${clientMode ? '' : `<div class="actions report-view"><button id="sheet-view" class="secondary">BOQ sheet</button>
       <button id="room-view" class="secondary">Room editor</button><small>Manage rooms in Room editor</small></div>`}
     <div id="room-workspace"></div>
@@ -88,11 +104,26 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     </section>`;
   const options = {
     project, requirementsOnly: !account, clientMode, onChange: autosave, persist,
-    getLibraries: store.getLibraries,
+    getLibraries: () => store.getLibraries(account ? project.id : undefined),
   };
+  if (!clientMode) mountTemplateSave(root.querySelector('#template-tools'), project, store);
+  if (account) {
+    const dialog = root.querySelector('#backup-dialog');
+    root.querySelector('#backup').onclick = () => {
+      try {
+        persist();
+        const text = JSON.stringify(store.backup(project.id));
+        dialog.querySelector('textarea').value = text;
+        dialog.querySelector('#download-backup').onclick = () => downloadText(text, 'designflow-project.json');
+        dialog.querySelector('#close-backup').onclick = () => dialog.close();
+        dialog.showModal();
+      } catch (issue) { root.querySelector('#save-error').textContent = `Backup unavailable. ${issue.message}`; }
+    };
+  }
   let workspace;
   function switchView(sheet) {
     const container = root.querySelector('#room-workspace');
+    container.onkeydown = null;
     workspace = (sheet ? mountSheet : mountWorkspace)(container, options);
     root.querySelector('#sheet-view')?.setAttribute('aria-pressed', String(sheet));
     root.querySelector('#room-view')?.setAttribute('aria-pressed', String(!sheet));

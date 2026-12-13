@@ -6,12 +6,15 @@ import { currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { measurementText, rateUnitLabel } from './item-editor.js';
 import { editRows, filterRows, groupRows, projectRows, rowKey, tradeName } from './boq.js';
 import { editItem } from './boq-dialog.js';
+import { sheetHistory } from './sheet-history.js';
+import { openImport, downloadText } from './transfer-ui.js';
+import { exportCSV } from './boq-csv.js';
 
 const option = (id, name, current) => `<option value="${h(id)}"${selected(current, id)}>${h(name)}</option>`;
 const rooms = (project, current) => project.spaces.map(({ id, name }) => option(id, name, current)).join('');
 const headings = ['No.', 'Room', 'Trade', 'Description', 'Specification', 'Measurement', 'Qty', 'Unit', 'Demo rate', 'Amount', 'Remarks', 'Actions'];
 
-function rowMarkup({ item, room, number, index }, project, ordered) {
+export function rowMarkup({ item, room, number, index }, project, ordered) {
   const { measurement, rate } = item;
   const extra = item.additionalMeasurements?.length;
   const units = rateUnits[measurement.kind];
@@ -41,6 +44,7 @@ function rowMarkup({ item, room, number, index }, project, ordered) {
 }
 
 export function mountSheet(container, { project, getLibraries, persist, onChange }) {
+  const history = sheetHistory(project, persist);
   const money = currencyFormatter(project.currency);
   const libraries = getLibraries();
   const $ = (selector) => container.querySelector(selector);
@@ -52,6 +56,10 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
       <label class="field">New dimensions<select id="system">${Object.entries(measurementSystems).map(([id, system]) =>
         option(id, system.label, project.measurementSystem ?? defaultMeasurementSystem)).join('')}</select></label>
       <button id="add-line" class="primary">+ Add item</button>
+      <button id="undo" class="secondary" title="Ctrl+Z">Undo</button>
+      <button id="redo" class="secondary" title="Ctrl+Shift+Z">Redo</button>
+      <button id="import-csv" class="secondary">Import / paste</button>
+      <button id="export-csv" class="secondary">Export CSV</button>
       <span class="muted">Demonstration rates only · ${h(project.currency)}</span>
     </div>
     ${warnings.length ? `<p class="status-error">${h(warnings.join(' '))}</p>` : ''}
@@ -68,21 +76,27 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
         <option value="rate">Set demo rate</option><option value="delete">Delete items</option></select>
       <span id="bulk-entry"></span><button id="apply" class="secondary">Apply to selected</button>
     </div>
-    <small>Tab across · Enter / Shift+Enter down or up · Alt+↑ / ↓ reorder within a room in sheet order. Open Measurement to edit dimensions. Changing a unit clears its rate.</small>
+    <small>Tab across · Enter / Shift+Enter down or up · Alt+↑ / ↓ reorder within a room · Ctrl+Z / Ctrl+Shift+Z undo or redo in this sheet session. Changing a unit clears its rate.</small>
     <p class="status-error" role="alert" id="sheet-error"></p>
+    <div id="pager" class="actions" hidden><button class="secondary" id="prev">Previous</button>
+      <span id="page-count"></span><button class="secondary" id="next">Next</button></div>
     <div class="sheet-scroll"><table aria-label="Bill of quantities"><thead><tr>${headings.map((name) => `<th>${name}</th>`).join('')}</tr></thead></table></div>
     <div class="sheet-total actions"><span id="visible"></span><strong id="grand"></strong></div>
     <dialog class="panel stack" aria-labelledby="edit-title"></dialog>
+    <dialog class="panel stack transfer" id="import-dialog" aria-labelledby="import-title"></dialog>
   </section>`;
   const table = $('table');
   const chosen = new Set();
-  let rows, visible, groups;
+  let rows, visible, groups, pageRows;
+  let page = 0;
+  const pageSize = 50;
   const results = new WeakMap();
   const filter = () => ({ room: $('#room-filter').value, trade: $('#trade-filter').value, search: $('#search').value });
   const error = (issue) => { $('#sheet-error').textContent = issue?.userMessage ?? issue?.message ?? ''; };
   function totals() {
     for (const [name, members] of groups) {
-      members[0].node.parentNode.querySelector('.subtotal').textContent = `${name} · ${money(subtotalRows(members))}`;
+      const member = members.find((row) => row.node);
+      if (member) member.node.parentNode.querySelector('.subtotal').textContent = `${name} · ${money(subtotalRows(members))}`;
     }
     $('#visible').textContent = `${visible.length} of ${rows.length} items · Visible subtotal ${money(subtotalRows(visible))}`;
     $('#grand').textContent = `Grand total ${money(subtotalRows(rows))}`;
@@ -102,9 +116,9 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
   function selection() {
     $('#apply').disabled = !chosen.size;
     $('#apply').textContent = `Apply to selected (${chosen.size})`;
-    $('#all').checked = visible.length > 0 && chosen.size === visible.length;
-    $('#all').indeterminate = chosen.size > 0 && chosen.size < visible.length;
-    for (const row of visible) row.node.querySelector('input[type=checkbox]').checked = chosen.has(row.key);
+    $('#all').checked = pageRows.length > 0 && chosen.size === pageRows.length;
+    $('#all').indeterminate = chosen.size > 0 && chosen.size < pageRows.length;
+    for (const row of pageRows) row.node.querySelector('input[type=checkbox]').checked = chosen.has(row.key);
   }
   function refreshTrades() {
     const trade = $('#trade-filter').value;
@@ -113,15 +127,28 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
   }
   function render(focusKey, field = 'label') {
     error();
+    syncHistory();
     chosen.clear();
     rows = projectRows(project);
+    const roomFilter = $('#room-filter');
+    roomFilter.innerHTML = option('', 'All rooms') + rooms(project, roomFilter.value);
+    if ($('#action').value === 'room') $('#action').onchange();
     refreshTrades();
     const filters = filter();
     visible = filterRows(rows, filters);
     groups = groupRows(visible, $('#group').value);
+    const orderedRows = [...groups.values()].flat();
+    const pages = Math.max(1, Math.ceil(visible.length / pageSize));
+    const focusIndex = orderedRows.findIndex((row) => row.key === focusKey);
+    page = focusIndex >= 0 ? Math.floor(focusIndex / pageSize) : Math.min(page, pages - 1);
+    pageRows = orderedRows.slice(page * pageSize, (page + 1) * pageSize);
+    $('#pager').hidden = pages === 1;
+    $('#prev').disabled = page === 0;
+    $('#next').disabled = page + 1 === pages;
+    $('#page-count').textContent = `Page ${page + 1} of ${pages} · Selection applies to this page. Totals include all matching rows.`;
     const ordered = !filters.trade && !filters.search && $('#group').value !== 'trade';
     for (const body of [...table.tBodies]) body.remove();
-    for (const [name, members] of groups) {
+    for (const members of groupRows(pageRows, $('#group').value).values()) {
       const body = table.createTBody();
       body.innerHTML = `<tr class="group-row"><th colspan="${headings.length}" class="subtotal"></th></tr>`
         + members.map((row) => rowMarkup(row, project, ordered)).join('');
@@ -131,19 +158,47 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
     for (const row of rows) refresh(row);
     totals();
     selection();
-    visible.find(({ key }) => key === focusKey)?.node.querySelector(`[data-field="${field}"]`)?.focus();
+    pageRows.find(({ key }) => key === focusKey)?.node.querySelector(`[data-field="${field}"]`)?.focus();
   }
   function reset() {
+    page = 0;
     for (const id of ['search', 'room-filter', 'trade-filter', 'group']) $('#' + id).value = '';
   }
   function commit(spaces, focusKey, clear = false) {
-    const previous = project.spaces;
-    project.spaces = spaces;
-    try { persist(); }
-    catch (issue) { project.spaces = previous; throw issue; }
+    history.commit(spaces);
     if (clear) reset();
     render(focusKey);
   }
+  function syncHistory() {
+    $('#undo').disabled = !history.canUndo;
+    $('#redo').disabled = !history.canRedo;
+  }
+  function travel(action, control) {
+    if ($('#' + action).disabled) return;
+    const row = control && targetRow({ target: control });
+    try {
+      history[action]();
+      reset();
+      render(row?.key, control?.dataset.field);
+      if (!container.contains(document.activeElement)) $(action === 'undo' ? '#redo' : '#undo').focus();
+    } catch (issue) { error(issue); }
+  }
+  $('#undo').onclick = () => travel('undo');
+  $('#redo').onclick = () => travel('redo');
+  container.onkeydown = (event) => {
+    if (!container.querySelector('.boq') || container.querySelector('dialog[open]') || !(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (!['z', 'y'].includes(key) || (!table.contains(event.target) && event.target.matches('input,textarea'))) return;
+    event.preventDefault();
+    travel(key === 'y' || event.shiftKey ? 'redo' : 'undo', event.target);
+  };
+  $('#prev').onclick = () => { page--; render(); $('.sheet-scroll').scrollTop = 0; };
+  $('#next').onclick = () => { page++; render(); $('.sheet-scroll').scrollTop = 0; };
+  $('#import-csv').onclick = () => openImport($('#import-dialog'), project, (spaces) => commit(spaces, null, true));
+  $('#export-csv').onclick = () => {
+    try { downloadText(exportCSV(project), 'designflow-boq.csv'); }
+    catch (issue) { error(issue); }
+  };
   function open(row) {
     const source = $('#source').value;
     const system = $('#system').value;
@@ -170,11 +225,11 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
     try { open(); } catch (issue) { error(new Error(`Check the item in Libraries. ${issue.userMessage ?? issue.message}`)); }
   };
   $('#system').onchange = (event) => { project.measurementSystem = event.target.value; onChange(); };
-  $('#search').oninput = () => render();
-  for (const id of ['room-filter', 'trade-filter', 'group']) $('#' + id).onchange = () => render();
+  $('#search').oninput = () => { page = 0; render(); };
+  for (const id of ['room-filter', 'trade-filter', 'group']) $('#' + id).onchange = () => { page = 0; render(); };
   $('#reset-view').onclick = () => { reset(); render(); };
   $('#all').onchange = (event) => {
-    for (const row of visible) event.target.checked ? chosen.add(row.key) : chosen.delete(row.key);
+    for (const row of pageRows) event.target.checked ? chosen.add(row.key) : chosen.delete(row.key);
     selection();
   };
   $('#action').onchange = () => {
@@ -206,9 +261,12 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
       try { single(row, event.target.dataset.act); } catch (issue) { error(issue); }
     }
   };
+  table.onfocusout = () => history.end();
   table.oninput = (event) => {
     const { value, dataset: { field } } = event.target;
     if (!field || event.target.tagName === 'SELECT') return;
+    history.begin(event.target);
+    syncHistory();
     const row = targetRow(event);
     if (field === 'rate') (row.item.rate ??= { unit: '' }).amount = value;
     else if (field === 'count') {
@@ -226,6 +284,8 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
       try { single(row, 'room', event.target.value); }
       catch (issue) { event.target.value = row.room.id; error(issue); }
     } else if (field === 'unit') {
+      history.begin(event.target);
+      history.end();
       row.item.rate = { amount: '', unit: event.target.value };
       results.delete(row.item);
       onChange();
