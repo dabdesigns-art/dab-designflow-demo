@@ -34,6 +34,15 @@ export function validateLibraryEntry(libraries, library, entry) {
   }
 }
 
+export function catalogueIssue(libraries, entry) {
+  try {
+    validateLibraryEntry(libraries, 'items', entry);
+    return '';
+  } catch (error) {
+    return `${entry.name} — ${error.userMessage ?? error.message} Update the link in Libraries before use. Saved BOQs are unchanged.`;
+  }
+}
+
 // Read the current catalogue only when adding a line. Existing lines own their values.
 export function createCatalogueItem(libraries, entryId, itemId, system) {
   const entry = libraries.items.find(({ id }) => id === entryId);
@@ -45,6 +54,8 @@ export function createCatalogueItem(libraries, entryId, itemId, system) {
   item.trade = entry.trade;
   item.material = material?.name;
   item.specification = material?.specification;
+  if (material?.finish) item.finish = material.finish;
+  if (entry.remarks) item.remarks = entry.remarks;
   item.rate = { amount: rate.amount, unit: rate.unit };
   return item;
 }

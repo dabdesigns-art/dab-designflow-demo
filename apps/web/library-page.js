@@ -1,5 +1,5 @@
 import { isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
-import { validateRateUnit } from './catalogue.js';
+import { catalogueIssue, validateRateUnit } from './catalogue.js';
 import { measurementLabels } from './estimate-draft.js';
 import { escapeHtml as h, selected } from './format.js';
 import { rateUnitLabel } from './item-editor.js';
@@ -16,12 +16,14 @@ const input = (label, name, value = '', mode = 'text') => `
 function fields(key, entry, data) {
   switch (key) {
     case 'materials':
-      return input('Specification', 'specification', entry.specification);
+      return `<label class="field">Specification<textarea name="specification" required>${h(entry.specification)}</textarea></label>
+        <label class="field">Finish<input name="finish" value="${h(entry.finish)}"></label>`;
     case 'rates':
       return input('Demo rate (₹)', 'amount', entry.amount, 'decimal')
         + select('Pricing unit', 'unit', entry.unit, [...new Set(Object.values(rateUnits).flat())].map((unit) => [unit, rateUnitLabel(unit)]));
     default:
       return input('Trade', 'trade', entry.trade)
+        + `<label class="field">Remarks<textarea name="remarks">${h(entry.remarks)}</textarea></label>`
         + select('Measurement', 'kind', entry.kind, Object.entries(measurementLabels))
         + select('Material', 'materialId', entry.materialId, [['', 'None'], ...data.materials.map(({ id, name }) => [id, name])])
         + select('Default demo rate', 'rateId', entry.rateId, [['', 'Select a rate'], ...data.rates.map(({ id, name, unit }) => [id, `${name} / ${rateUnitLabel(unit)}`])]);
@@ -37,7 +39,8 @@ export function renderLibrary(root, store, key, entryId, refresh) {
     <div class="actions">${Object.entries(libraries).map(([type, label]) => link(`/designflow/libraries?library=${type}`, label, 'secondary')).join('')}</div>
     <section class="site-section dashboard-grid">
       <div class="site-card"><h2>${libraries[key]}</h2><ul>
-        ${data[key].map((record) => `<li>${link(`${path}&entry=${encodeURIComponent(record.id)}`, h(record.name))}</li>`).join('')}
+        ${data[key].map((record) => `<li>${link(`${path}&entry=${encodeURIComponent(record.id)}`, h(record.name))}
+          ${key === 'items' && catalogueIssue(data, record) ? `<div class="status-error">${h(catalogueIssue(data, record))}</div>` : ''}</li>`).join('')}
       </ul>${link(path, 'Add entry', 'secondary')}</div>
       <form class="site-card form-layout">
         <h2>${entry.id ? 'Edit entry' : 'New entry'}</h2>
@@ -49,7 +52,16 @@ export function renderLibrary(root, store, key, entryId, refresh) {
   const form = root.querySelector('form');
   const status = form.querySelector('[role="status"]');
   const save = form.querySelector('button');
+  // An unmatched value must not fall back to the browser's first option on save.
+  function retainUnknown(field, value) {
+    const control = form.elements.namedItem(field);
+    if (!entry.id || [...control.options].some((option) => option.value === value)) return;
+    control.add(new Option(`Unsupported (${value || 'missing'}) — choose a replacement`, value ?? ''));
+    control.value = value ?? '';
+    status.textContent = 'Review the unsupported library value and choose a replacement before saving.';
+  }
   if (key === 'rates') {
+    retainUnknown('unit', entry.unit);
     const unit = form.elements.namedItem('unit');
     const amount = form.elements.namedItem('amount');
     unit.addEventListener('change', () => {
@@ -65,6 +77,12 @@ export function renderLibrary(root, store, key, entryId, refresh) {
     });
   }
   if (key === 'items') {
+    retainUnknown('kind', entry.kind);
+    const material = form.elements.namedItem('materialId');
+    if (entry.materialId && !material.value) {
+      material.add(new Option('Missing material — choose a replacement or None', entry.materialId));
+      material.value = entry.materialId;
+    }
     const kind = form.elements.namedItem('kind');
     const rate = form.elements.namedItem('rateId');
     function filterRates() {
@@ -73,7 +91,9 @@ export function renderLibrary(root, store, key, entryId, refresh) {
       rate.replaceChildren(new Option('Select a rate', ''),
         ...options.map(({ id, name, unit }) => new Option(`${name} / ${rateUnitLabel(unit)}`, id)));
       rate.value = options.some(({ id }) => id === current) ? current : '';
-      status.textContent = rate.value ? '' : 'Choose a compatible rate before saving this item.';
+      const oldRate = data.rates.find(({ id }) => id === current);
+      const previous = oldRate && !rate.value ? `Previous link — ${oldRate.name} / ${rateUnitLabel(oldRate.unit)}. ` : '';
+      status.textContent = rate.value ? '' : previous + 'Choose a compatible rate before saving this item.';
     }
     kind.addEventListener('change', filterRates);
     rate.addEventListener('change', () => {

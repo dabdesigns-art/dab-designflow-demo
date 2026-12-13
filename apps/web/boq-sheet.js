@@ -1,0 +1,263 @@
+import { evaluateRow, subtotalRows } from '../../src/estimation/estimate.js';
+import { rateUnits } from '../../src/estimation/measurement.js';
+import { catalogueIssue, createCatalogueItem } from './catalogue.js';
+import { createItem, defaultMeasurementSystem, measurementSystems } from './estimate-draft.js';
+import { currencyFormatter, escapeHtml as h, selected } from './format.js';
+import { measurementText, rateUnitLabel } from './item-editor.js';
+import { editRows, filterRows, groupRows, projectRows, rowKey, tradeName } from './boq.js';
+import { editItem } from './boq-dialog.js';
+
+const option = (id, name, current) => `<option value="${h(id)}"${selected(current, id)}>${h(name)}</option>`;
+const rooms = (project, current) => project.spaces.map(({ id, name }) => option(id, name, current)).join('');
+const headings = ['No.', 'Room', 'Trade', 'Description', 'Specification', 'Measurement', 'Qty', 'Unit', 'Demo rate', 'Amount', 'Remarks', 'Actions'];
+
+function rowMarkup({ item, room, number, index }, project, ordered) {
+  const { measurement, rate } = item;
+  const extra = item.additionalMeasurements?.length;
+  const units = rateUnits[measurement.kind];
+  const label = (field, name) => `data-field="${field}" aria-label="${name} ${number}"`;
+  const input = (field, name, value, mode = 'text') =>
+    `<input ${label(field, name)} inputmode="${mode}" value="${h(value)}">`;
+  const text = (field, name) => `<textarea rows="2" ${label(field, name)}>${h(item[field])}</textarea>`;
+  const button = (action, name, title, disabled = false) =>
+    `<button class="secondary" data-act="${action}" aria-label="${name} ${number}" title="${name}"${disabled ? ' disabled' : ''}>${title}</button>`;
+  const cells = [
+    `<label><input type="checkbox" aria-label="Select item ${number}"> ${number}</label>`,
+    `<select ${label('room', 'Room')}>${rooms(project, room.id)}</select>`,
+    input('trade', 'Trade', item.trade),
+    `${text('label', 'Description')}<div class="item-error"></div>`,
+    `${text('specification', 'Specification')}<small>${h([item.material, item.finish].filter(Boolean).join(' · '))}</small>`,
+    button('edit', 'Edit measurements', h(extra ? `${extra + 1} entries` : measurementText(measurement))),
+    measurement.kind === 'count' && !extra ? input('count', 'Quantity', measurement.count, 'numeric') : '<output class="qty"></output>',
+    `<select ${label('unit', 'Unit')}>${units.includes(rate?.unit) ? '' : `<option selected disabled>Check ${h(rate?.unit ?? 'unit')}</option>`}
+      ${units.map((u) => option(u, rateUnitLabel(u), rate?.unit)).join('')}</select>`,
+    input('rate', 'Demo rate', rate?.amount, 'decimal'),
+    '<output class="amount"></output>', text('remarks', 'Remarks'),
+    `${button('edit', 'Edit item', 'Edit')}${button('duplicate', 'Duplicate item', 'Copy')}
+     ${button('up', 'Move up', '↑', !ordered || !index)}${button('down', 'Move down', '↓', !ordered || index === room.items.length - 1)}
+     ${button('delete', 'Delete item', 'Delete')}`,
+  ];
+  return `<tr data-row="${number}">${cells.map((value, i) => `<td data-title="${headings[i]}">${value}</td>`).join('')}</tr>`;
+}
+
+export function mountSheet(container, { project, getLibraries, persist, onChange }) {
+  const money = currencyFormatter(project.currency);
+  const libraries = getLibraries();
+  const $ = (selector) => container.querySelector(selector);
+  const warnings = libraries.items.map((entry) => catalogueIssue(libraries, entry)).filter(Boolean);
+  container.innerHTML = `<section class="boq stack">
+    <div class="toolbar">
+      <label class="field">Item library<select id="source"><option value="">Custom item</option>
+        ${libraries.items.map((entry) => option(entry.id, entry.name)).join('')}</select></label>
+      <label class="field">New dimensions<select id="system">${Object.entries(measurementSystems).map(([id, system]) =>
+        option(id, system.label, project.measurementSystem ?? defaultMeasurementSystem)).join('')}</select></label>
+      <button id="add-line" class="primary">+ Add item</button>
+      <span class="muted">Demonstration rates only · ${h(project.currency)}</span>
+    </div>
+    ${warnings.length ? `<p class="status-error">${h(warnings.join(' '))}</p>` : ''}
+    <div class="toolbar">
+      <input aria-label="Search BOQ" id="search" type="search" placeholder="Search BOQ">
+      <select aria-label="Filter room" id="room-filter"><option value="">All rooms</option>${rooms(project)}</select>
+      <select aria-label="Filter trade" id="trade-filter"></select>
+      <select aria-label="Group items" id="group"><option value="">Sheet order</option><option value="room">By room</option><option value="trade">By trade</option></select>
+      <button class="secondary" id="reset-view">Reset view</button>
+    </div>
+    <div class="toolbar">
+      <label><input id="all" type="checkbox"> All visible</label>
+      <select id="action" aria-label="Bulk action"><option value="trade">Set trade</option><option value="room">Move to room</option>
+        <option value="rate">Set demo rate</option><option value="delete">Delete items</option></select>
+      <span id="bulk-entry"></span><button id="apply" class="secondary">Apply to selected</button>
+    </div>
+    <small>Tab across · Enter / Shift+Enter down or up · Alt+↑ / ↓ reorder within a room in sheet order. Open Measurement to edit dimensions. Changing a unit clears its rate.</small>
+    <p class="status-error" role="alert" id="sheet-error"></p>
+    <div class="sheet-scroll"><table aria-label="Bill of quantities"><thead><tr>${headings.map((name) => `<th>${name}</th>`).join('')}</tr></thead></table></div>
+    <div class="sheet-total actions"><span id="visible"></span><strong id="grand"></strong></div>
+    <dialog class="panel stack" aria-labelledby="edit-title"></dialog>
+  </section>`;
+  const table = $('table');
+  const chosen = new Set();
+  let rows, visible, groups;
+  const results = new WeakMap();
+  const filter = () => ({ room: $('#room-filter').value, trade: $('#trade-filter').value, search: $('#search').value });
+  const error = (issue) => { $('#sheet-error').textContent = issue?.userMessage ?? issue?.message ?? ''; };
+  function totals() {
+    for (const [name, members] of groups) {
+      members[0].node.parentNode.querySelector('.subtotal').textContent = `${name} · ${money(subtotalRows(members))}`;
+    }
+    $('#visible').textContent = `${visible.length} of ${rows.length} items · Visible subtotal ${money(subtotalRows(visible))}`;
+    $('#grand').textContent = `Grand total ${money(subtotalRows(rows))}`;
+    if (rows.some((row) => row.error)) $('#grand').textContent += ' · Check incomplete items';
+  }
+  function refresh(row, changed = false) {
+    const result = (!changed && results.get(row.item)) || evaluateRow(row.item, row.room.id);
+    results.set(row.item, result);
+    row.amount = result.amount;
+    row.error = row.item.label?.trim() ? result.error : 'Enter an item name.';
+    if (!row.node) return;
+    const qty = row.node.querySelector('.qty');
+    if (qty) qty.textContent = result.line?.quantity ?? '—';
+    row.node.querySelector('.amount').textContent = money(result.line?.amount);
+    row.node.querySelector('.item-error').textContent = row.error ?? '';
+  }
+  function selection() {
+    $('#apply').disabled = !chosen.size;
+    $('#apply').textContent = `Apply to selected (${chosen.size})`;
+    $('#all').checked = visible.length > 0 && chosen.size === visible.length;
+    $('#all').indeterminate = chosen.size > 0 && chosen.size < visible.length;
+    for (const row of visible) row.node.querySelector('input[type=checkbox]').checked = chosen.has(row.key);
+  }
+  function refreshTrades() {
+    const trade = $('#trade-filter').value;
+    $('#trade-filter').innerHTML = option('', 'All trades') + [...new Set(rows.map(({ item }) => tradeName(item)))].sort()
+      .map((name) => option(name, name, trade)).join('');
+  }
+  function render(focusKey, field = 'label') {
+    error();
+    chosen.clear();
+    rows = projectRows(project);
+    refreshTrades();
+    const filters = filter();
+    visible = filterRows(rows, filters);
+    groups = groupRows(visible, $('#group').value);
+    const ordered = !filters.trade && !filters.search && $('#group').value !== 'trade';
+    for (const body of [...table.tBodies]) body.remove();
+    for (const [name, members] of groups) {
+      const body = table.createTBody();
+      body.innerHTML = `<tr class="group-row"><th colspan="${headings.length}" class="subtotal"></th></tr>`
+        + members.map((row) => rowMarkup(row, project, ordered)).join('');
+      members.forEach((row, i) => { row.node = body.rows[i + 1]; });
+    }
+    if (!visible.length) table.createTBody().innerHTML = `<tr class="group-row"><td colspan="${headings.length}">${rows.length ? 'No matching items. Reset view to see all.' : 'Add a custom or library item to begin.'}</td></tr>`;
+    for (const row of rows) refresh(row);
+    totals();
+    selection();
+    visible.find(({ key }) => key === focusKey)?.node.querySelector(`[data-field="${field}"]`)?.focus();
+  }
+  function reset() {
+    for (const id of ['search', 'room-filter', 'trade-filter', 'group']) $('#' + id).value = '';
+  }
+  function commit(spaces, focusKey, clear = false) {
+    const previous = project.spaces;
+    project.spaces = spaces;
+    try { persist(); }
+    catch (issue) { project.spaces = previous; throw issue; }
+    if (clear) reset();
+    render(focusKey);
+  }
+  function open(row) {
+    const source = $('#source').value;
+    const system = $('#system').value;
+    const item = row?.item ?? (source
+      ? createCatalogueItem(getLibraries(), source, crypto.randomUUID(), system)
+      : createItem(crypto.randomUUID(), '', system));
+    editItem($('dialog'), project, item, row?.room.id ?? (filter().room || project.spaces[0].id), getLibraries(), (draft, id) => {
+      const spaces = structuredClone(project.spaces);
+      const room = spaces.find((space) => space.id === id);
+      if (row) spaces.find((space) => space.id === row.room.id).items[row.index] = draft;
+      else room.items.push(draft);
+      const next = row && id !== row.room.id ? editRows({ spaces }, new Set([row.key]), 'room', id) : spaces;
+      commit(next, rowKey(room, draft), true);
+    });
+  }
+  function single(row, action, value) {
+    if (action === 'edit') return open(row);
+    if (action === 'delete' && !window.confirm(`Delete item ${row.number} “${row.item.label}” from this draft?`)) return;
+    const spaces = editRows(project, new Set([row.key]), action, value);
+    const key = action === 'duplicate' ? rowKey(row.room, spaces.find((room) => room.id === row.room.id).items[row.index + 1]) : row.key;
+    commit(spaces, key);
+  }
+  $('#add-line').onclick = () => {
+    try { open(); } catch (issue) { error(new Error(`Check the item in Libraries. ${issue.userMessage ?? issue.message}`)); }
+  };
+  $('#system').onchange = (event) => { project.measurementSystem = event.target.value; onChange(); };
+  $('#search').oninput = () => render();
+  for (const id of ['room-filter', 'trade-filter', 'group']) $('#' + id).onchange = () => render();
+  $('#reset-view').onclick = () => { reset(); render(); };
+  $('#all').onchange = (event) => {
+    for (const row of visible) event.target.checked ? chosen.add(row.key) : chosen.delete(row.key);
+    selection();
+  };
+  $('#action').onchange = () => {
+    const action = $('#action').value;
+    $('#bulk-entry').innerHTML = action === 'delete' ? '' : action === 'room'
+      ? `<select aria-label="Destination room">${rooms(project)}</select>`
+      : `<input aria-label="Bulk value" placeholder="${action === 'trade' ? 'New trade' : 'Rate · same unit only'}">`;
+  };
+  $('#action').onchange();
+  $('#apply').onclick = () => {
+    const action = $('#action').value;
+    const value = $('#bulk-entry').firstElementChild?.value;
+    const unit = visible.find((row) => chosen.has(row.key))?.item.rate?.unit;
+    try {
+      const spaces = editRows(project, chosen, action, action === 'rate' ? { amount: value, unit } : value);
+      const detail = action === 'room' ? $('#bulk-entry select').selectedOptions[0].text : action === 'rate' ? `${value} / ${rateUnitLabel(unit)}` : value;
+      if (window.confirm(`${$('#action').selectedOptions[0].text}${detail ? ' · ' + detail : ''} for ${chosen.size} selected item(s)? This updates the draft only.`)) commit(spaces);
+    } catch (issue) { error(issue); }
+  };
+  const targetRow = (event) => rows[Number(event.target.closest('tr')?.dataset.row) - 1];
+  table.onclick = (event) => {
+    const row = targetRow(event);
+    if (!row) return;
+    if (event.target.type === 'checkbox') {
+      event.target.checked ? chosen.add(row.key) : chosen.delete(row.key);
+      selection();
+    }
+    if (event.target.dataset.act) {
+      try { single(row, event.target.dataset.act); } catch (issue) { error(issue); }
+    }
+  };
+  table.oninput = (event) => {
+    const { value, dataset: { field } } = event.target;
+    if (!field || event.target.tagName === 'SELECT') return;
+    const row = targetRow(event);
+    if (field === 'rate') (row.item.rate ??= { unit: '' }).amount = value;
+    else if (field === 'count') {
+      row.item.measurement.count = value;
+      row.node.querySelector('button').textContent = measurementText(row.item.measurement);
+    } else row.item[field] = value;
+    onChange();
+    refresh(row, true);
+    totals();
+  };
+  table.onchange = (event) => {
+    const row = targetRow(event);
+    const field = event.target.dataset.field;
+    if (field === 'room') {
+      try { single(row, 'room', event.target.value); }
+      catch (issue) { event.target.value = row.room.id; error(issue); }
+    } else if (field === 'unit') {
+      row.item.rate = { amount: '', unit: event.target.value };
+      results.delete(row.item);
+      onChange();
+      render(row.key, 'rate');
+    } else if (field === 'trade' || (field && filter().search)) {
+      const filters = filter();
+      refreshTrades();
+      const regroup = field === 'trade' && $('#group').value === 'trade';
+      if (!regroup && filterRows([row], filters).length) return;
+      // Let the native focus transfer finish before rebuilding a changed view.
+      requestAnimationFrame(() => {
+        if (!row.node.isConnected) return;
+        const active = document.activeElement;
+        const next = targetRow({ target: active });
+        render(next?.key, active.dataset.field);
+      });
+    }
+  };
+  table.onkeydown = (event) => {
+    const row = targetRow(event);
+    if (!row) return;
+    if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const action = event.key === 'ArrowUp' ? 'up' : 'down';
+      const button = row.node.querySelector(`[data-act="${action}"]`);
+      if (!button.disabled) button.click();
+    } else if (event.key === 'Enter' && event.target.dataset.field && !event.ctrlKey && !event.isComposing) {
+      event.preventDefault();
+      const column = [...table.querySelectorAll(`[data-field="${event.target.dataset.field}"]`)];
+      column[column.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus();
+    }
+  };
+  render();
+  return { showIssue(roomId, itemId) { reset(); render(rowKey({ id: roomId }, { id: itemId })); } };
+}

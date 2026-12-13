@@ -1,5 +1,5 @@
-import { dimensionUnits, rateUnits } from '../../src/estimation/measurement.js';
-import { emptyDimension, measurementLabels } from './estimate-draft.js';
+import { dimensionUnits, isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
+import { emptyDimension, measurementLabels, setMeasurementKind } from './estimate-draft.js';
 
 const measureUnitLabel = (unit) => ({ 'ft-in': 'ft + in' })[unit] ?? unit;
 export const rateUnitLabel = (unit) => ({
@@ -67,9 +67,8 @@ function dimensionControls(label, measurement, key, update) {
   return group;
 }
 
-function measurementControls(item, update) {
+function measurementControls(measurement, update) {
   const controls = element('div', 'measurements');
-  const measurement = item.measurement;
   switch (measurement.kind) {
     case 'area':
       controls.append(dimensionControls('Length', measurement, 'first', update),
@@ -91,7 +90,65 @@ function measurementControls(item, update) {
   return controls;
 }
 
-export function createItemEditor(item, { update, changeKind, remove, money, requirementsOnly, clientMode }) {
+export function measurementText(part) {
+  const dimension = (d) => d.unit === 'ft-in' ? `${d.feet || '?'} ft ${d.inches || '?'} in` : `${d.value || '?'} ${d.unit}`;
+  switch (part.kind) {
+    case 'area': return `${dimension(part.first)} × ${dimension(part.second)}`;
+    case 'linear': return dimension(part.length);
+    case 'count': return `${part.count || '?'} units`;
+    case 'lumpSum': return '1 lot';
+  }
+}
+
+export function quantityTrace(item, line) {
+  return [item.measurement, ...(item.additionalMeasurements ?? [])].map((part, index) => {
+    const text = `${measurementText(part)} = ${line.quantities?.[index] ?? line.quantity} ${rateUnitLabel(line.rate.unit)}`;
+    return line.quantities ? `(${text})` : text;
+  }).join(' + ');
+}
+
+function measurementList(item, update, system, clientMode) {
+  const list = element('div', 'measurement-list');
+  function render() {
+    const parts = [item.measurement, ...(item.additionalMeasurements ?? [])];
+    list.replaceChildren();
+    parts.forEach((part, index) => {
+      if (parts.length > 1) {
+        const heading = element('div', 'actions');
+        heading.append(element('strong', 'field-label', `Measurement ${index + 1}`));
+        if (!clientMode) {
+          const remove = element('button', 'remove', 'Remove measurement');
+          remove.type = 'button';
+          remove.onclick = () => {
+            if (!window.confirm(`Remove measurement ${index + 1}?`)) return;
+            parts.splice(index, 1);
+            [item.measurement, ...item.additionalMeasurements] = parts;
+            render();
+            update();
+          };
+          heading.append(remove);
+        }
+        list.append(heading);
+      }
+      list.append(measurementControls(part, update));
+    });
+    if (clientMode || item.measurement.kind === 'lumpSum') return;
+    const add = element('button', 'secondary', '+ Measurement');
+    add.type = 'button';
+    add.onclick = () => {
+      const next = setMeasurementKind({}, item.measurement.kind, system);
+      (item.additionalMeasurements ??= []).push(next.measurement);
+      render();
+      list.querySelector('.measurements:last-of-type input').focus();
+      update();
+    };
+    list.append(add);
+  }
+  render();
+  return list;
+}
+
+export function createItemEditor(item, { update, changeKind, remove, money, requirementsOnly, clientMode, system, expanded }) {
   const card = element('fieldset', 'item');
   const legend = element('legend', 'visually-hidden', item.label || 'New estimate item');
   const title = element('div', 'item-title');
@@ -105,17 +162,20 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
   removeButton.type = 'button';
   removeButton.setAttribute('aria-label', `Remove ${legend.textContent}`);
   removeButton.addEventListener('click', remove);
-  title.append(name, removeButton);
+  title.append(name);
+  if (remove) title.append(removeButton);
 
   const type = fieldSelect('Measurement', item.measurement.kind, Object.entries(measurementLabels), changeKind);
   const rates = element('div', 'field-pair');
   const rate = item.rate ?? { amount: '', unit: rateUnits[item.measurement.kind][0] };
+  const units = rateUnits[item.measurement.kind].map((unit) => [unit, rateUnitLabel(unit)]);
+  if (!isCompatibleRate(item.measurement.kind, rate.unit)) units.unshift([rate.unit, `Check unit (${rate.unit ?? 'missing'})`]);
   rates.append(
     fieldInput('Demo rate (₹)', rate.amount ?? '', (amount) => {
       item.rate = { ...(item.rate ?? rate), amount };
       update();
     }, 'decimal'),
-    fieldSelect('Rate unit', rate.unit, rateUnits[item.measurement.kind].map((unit) => [unit, rateUnitLabel(unit)]), (unit) => {
+    fieldSelect('Rate unit', rate.unit, units, (unit) => {
       item.rate = { unit, amount: '' };
       rates.querySelector('input').value = '';
       update();
@@ -125,9 +185,9 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
   const fields = element('div', 'item-fields');
   if (clientMode) {
     fields.classList.add('client-item-fields');
-    fields.append(element('p', 'muted', measurementLabels[item.measurement.kind]), measurementControls(item, update));
+    fields.append(element('p', 'muted', measurementLabels[item.measurement.kind]), measurementList(item, update, system, true));
   } else {
-    fields.append(type, measurementControls(item, update), rates);
+    fields.append(type, measurementList(item, update, system, false), rates);
   }
   const rateText = element('p', 'muted');
   if (clientMode && !requirementsOnly) fields.append(rateText);
@@ -148,13 +208,21 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
     const details = element('details', 'item-details');
     details.append(element('summary', '', 'Trade and specification'));
     const attributes = element('div', 'item-attributes');
-    for (const [key, label] of [['trade', 'Trade'], ['material', 'Material'], ['specification', 'Specification']]) {
+    details.open = Boolean(expanded);
+    for (const [key, label] of [['trade', 'Trade'], ['material', 'Material'], ['finish', 'Finish']]) {
       attributes.append(fieldInput(label, item[key] ?? '', (value) => { item[key] = value; update(); }));
     }
     details.append(attributes);
+    for (const [key, label] of [['specification', 'Detailed specification'], ['remarks', 'Remarks']]) {
+      const text = element('textarea');
+      text.value = item[key] ?? '';
+      text.oninput = () => { item[key] = text.value; update(); };
+      details.append(field(label, text));
+    }
     card.append(details);
   }
-  if (!requirementsOnly) card.append(results);
+  const trace = element('p', 'measurement-trace');
+  if (!requirementsOnly) card.append(trace, results);
   card.append(error);
   error.setAttribute('role', 'status');
   return {
@@ -162,6 +230,7 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
     nameInput: name.querySelector('input'),
     typeSelect: type.querySelector('select'),
     setResult(result) {
+      trace.textContent = result.line ? quantityTrace(item, result.line) : '';
       if (result.line && clientMode) {
         rateText.textContent = `Demo rate ${money(result.line.rate.amount)} / ${rateUnitLabel(result.line.rate.unit)}`;
       } else {

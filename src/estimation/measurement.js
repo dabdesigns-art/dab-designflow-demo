@@ -1,4 +1,4 @@
-import { add, divide, multiply, parseDecimal } from './decimal.js';
+import { add, divide, multiply, parseDecimal, zero } from './decimal.js';
 
 const decimal = (value) => parseDecimal(value, 'unit factor');
 const one = decimal('1');
@@ -23,6 +23,25 @@ export const rateUnits = Object.freeze({
 
 export function isCompatibleRate(kind, unit) {
   return Object.hasOwn(rateUnits, kind) && rateUnits[kind].includes(unit);
+}
+
+// Convert each takeoff to the pricing unit before adding exact fractions.
+export function measureItem(item, unit) {
+  const extra = item.additionalMeasurements ?? [];
+  if (!Array.isArray(extra)) throw new TypeError('Check the measurement list.');
+  if (extra.length && item.measurement?.kind === 'lumpSum') {
+    throw new RangeError('A lump sum covers one lot. Add a separate item for another lot.');
+  }
+  const parts = [item.measurement, ...extra].map((part, index) => {
+    try {
+      if (part?.kind !== item.measurement?.kind) throw new RangeError('Use the same measurement type for every entry.');
+      return measure(part, unit);
+    } catch (error) {
+      if (!extra.length) throw error;
+      throw new RangeError(`Measurement ${index + 1} — ${error.userMessage ?? error.message}`, { cause: error });
+    }
+  });
+  return { quantity: parts.reduce(add, zero), parts };
 }
 
 function unitFactor(units, unit, field) {

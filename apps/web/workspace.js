@@ -19,6 +19,7 @@ export function mountWorkspace(container, { project, requirementsOnly, clientMod
   systemSelect.value = project.measurementSystem ?? defaultMeasurementSystem;
   systemSelect.addEventListener('change', () => {
     project.measurementSystem = systemSelect.value;
+    renderRoom();
     onChange();
   });
   catalogueSelect.add(new Option(clientMode ? 'Select a requirement' : 'Custom item', ''));
@@ -56,7 +57,7 @@ export function mountWorkspace(container, { project, requirementsOnly, clientMod
 
   function buildEditor(item) {
     const editor = createItemEditor(item, {
-      money, requirementsOnly, clientMode, update: changed,
+      money, requirementsOnly, clientMode, update: changed, system: systemSelect.value,
       changeKind(kind) {
         setMeasurementKind(item, kind, systemSelect.value);
         const replacement = buildEditor(item);

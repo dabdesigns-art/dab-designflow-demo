@@ -1,6 +1,7 @@
 import { calculateEstimate, EstimationItemError } from '../../src/estimation/estimate.js';
 import { createSampleProject } from './estimate-draft.js';
 import { validateLibraryEntry } from './catalogue.js';
+import { tradeTotals } from './boq.js';
 
 export const demoAccounts = Object.freeze([
   Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
@@ -143,7 +144,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         if (unnamed) throw new EstimationItemError(space.id, unnamed.id, new Error('Enter an item name.'));
       }
       const number = state.revisions.filter((revision) => revision.project.id === projectId).length + 1;
-      const revision = { id: id(), number, createdAt: now(), project: copy(project), estimate };
+      const revision = { id: id(), number, createdAt: now(), project: copy(project), estimate, tradeTotals: tradeTotals(project) };
       state.revisions.push(revision);
       write(state);
       return copy(revision);

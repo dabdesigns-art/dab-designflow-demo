@@ -1,5 +1,5 @@
 import { add, formatDecimal, multiply, parseDecimal, zero } from './decimal.js';
-import { measure } from './measurement.js';
+import { measureItem } from './measurement.js';
 
 /** @typedef {{value: string, unit: 'ft'|'in'|'m'|'cm'|'mm'} | {unit: 'ft-in', feet: string, inches: string}} Dimension */
 /** @typedef {(
@@ -9,7 +9,7 @@ import { measure } from './measurement.js';
  *   {kind: 'lumpSum'}
  * )} Measurement */
 /** @typedef {{amount: string, unit: 'ft'|'in'|'m'|'cm'|'mm'|'ft2'|'m2'|'cm2'|'mm2'|'each'|'lot'}} Rate */
-/** @typedef {{id: string, measurement: Measurement, rate?: Rate}} EstimationItem */
+/** @typedef {{id: string, measurement: Measurement, additionalMeasurements?: Measurement[], rate?: Rate}} EstimationItem */
 /** @typedef {{id: string, items: EstimationItem[]}} Space */
 /** @typedef {{id: string, currency: string, spaces: Space[]}} Project */
 
@@ -29,17 +29,18 @@ export function parseRate(amount) {
 function calculateLine(item, spaceId) {
   try {
     const rate = parseRate(item.rate?.amount);
-    const quantity = measure(item.measurement, item.rate.unit);
-    return { rate, quantity, amount: multiply(quantity, rate) };
+    const { quantity, parts } = measureItem(item, item.rate.unit);
+    return { rate, quantity, parts, amount: multiply(quantity, rate) };
   } catch (cause) {
     throw new EstimationItemError(spaceId, item.id, cause);
   }
 }
 
-function formatLine(item, { rate, quantity, amount }) {
+function formatLine(item, { rate, quantity, parts, amount }) {
   return {
     itemId: item.id,
     quantity: formatDecimal(quantity),
+    ...(parts.length > 1 ? { quantities: parts.map(formatDecimal) } : {}),
     rate: { amount: formatDecimal(rate), unit: item.rate.unit },
     amount: formatDecimal(amount),
   };
@@ -48,6 +49,22 @@ function formatLine(item, { rate, quantity, amount }) {
 /** Calculate one line independently so editors can show feedback on incomplete drafts. */
 export function calculateEstimateLine(item, spaceId) {
   return formatLine(item, calculateLine(item, spaceId));
+}
+
+// Keep exact amounts in memory for filtered and grouped totals, never in JSON.
+export function evaluateRow(item, spaceId) {
+  try {
+    const result = calculateLine(item, spaceId);
+    return { line: formatLine(item, result), amount: result.amount };
+  } catch (error) {
+    if (!(error instanceof EstimationItemError)) throw error;
+    return { error: error.cause.userMessage ?? error.cause.message };
+  }
+}
+
+export function subtotalRows(rows) {
+  if (rows.some((row) => !row.amount)) return undefined;
+  return formatDecimal(rows.reduce((sum, row) => add(sum, row.amount), zero));
 }
 
 /**

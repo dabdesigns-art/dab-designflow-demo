@@ -1,5 +1,5 @@
 import { calculateEstimate, calculateEstimateLine, EstimationItemError } from '../../src/estimation/estimate.js';
-import { measure, rateUnits } from '../../src/estimation/measurement.js';
+import { measureItem, rateUnits } from '../../src/estimation/measurement.js';
 
 export const measurementLabels = Object.freeze({
   area: 'Area',
@@ -32,6 +32,7 @@ export function setMeasurementKind(item, kind, system = defaultMeasurementSystem
     lumpSum: () => ({ kind }),
   };
   item.measurement = measurements[kind]();
+  delete item.additionalMeasurements;
   item.rate = { amount: '', unit: defaults[kind] ?? rateUnits[kind][0] };
   return item;
 }
@@ -72,7 +73,7 @@ export function createSampleProject() {
 export function requirementError(item) {
   if (!item.label?.trim()) return 'Enter an item name.';
   try {
-    measure(item.measurement, rateUnits[item.measurement.kind]?.[0]);
+    measureItem(item, rateUnits[item.measurement.kind]?.[0]);
     return '';
   } catch (error) {
     return error.userMessage ?? error.message;
