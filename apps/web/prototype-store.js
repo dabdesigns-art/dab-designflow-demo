@@ -1,5 +1,6 @@
-import { calculateEstimate } from '../../src/estimation/estimate.js';
+import { calculateEstimate, EstimationItemError } from '../../src/estimation/estimate.js';
 import { createSampleProject } from './estimate-draft.js';
+import { validateLibraryEntry } from './catalogue.js';
 
 export const demoAccounts = Object.freeze([
   Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
@@ -38,7 +39,11 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
   }
 
   function write(state) {
-    storage.setItem(storageKey, JSON.stringify(state));
+    try {
+      storage.setItem(storageKey, JSON.stringify(state));
+    } catch {
+      throw new Error('Could not save changes. Check browser storage and try again before leaving this page.');
+    }
   }
 
   function account() {
@@ -59,6 +64,17 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     const entry = state.projects.find((project) => project.id === projectId && project.ownerId === user.id);
     if (!entry) throw new Error('This project is unavailable to the current demo account.');
     return entry;
+  }
+
+  function writeDraft(state, draft, previous, replace) {
+    const version = previous?.draftVersion ?? 0;
+    if ((previous && previous.id !== draft.id) || (draft.draftVersion ?? 0) !== version) {
+      throw new Error('This draft has changed in another tab. Reload the project before editing again.');
+    }
+    const next = { ...copy(draft), draftVersion: version + 1 };
+    replace(next);
+    write(state);
+    draft.draftVersion = next.draftVersion;
   }
 
   function newProject(name, mode, sample = false) {
@@ -94,8 +110,9 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     saveProject(project) {
       const state = read();
       const saved = findProject(state, project.id);
-      state.projects[state.projects.indexOf(saved)] = { ...copy(project), ownerId: saved.ownerId };
-      write(state);
+      writeDraft(state, project, saved, (next) => {
+        state.projects[state.projects.indexOf(saved)] = { ...next, ownerId: saved.ownerId };
+      });
     },
     getGuest() {
       const state = read();
@@ -103,8 +120,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     },
     saveGuest(project) {
       const state = read();
-      state.guest = copy(project);
-      write(state);
+      writeDraft(state, project, state.guest, (next) => { state.guest = next; });
     },
     claimGuest() {
       const user = requireAccount();
@@ -119,8 +135,13 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     saveRevision(projectId) {
       const state = read();
       const project = findProject(state, projectId);
+      if (!project.name?.trim()) throw new Error('Enter a project name before saving a revision.');
       if (!project.spaces.some((space) => space.items.length)) throw new Error('Add at least one item before saving a revision.');
       const estimate = calculateEstimate(project);
+      for (const space of project.spaces) {
+        const unnamed = space.items.find((item) => !item.label?.trim());
+        if (unnamed) throw new EstimationItemError(space.id, unnamed.id, new Error('Enter an item name.'));
+      }
       const number = state.revisions.filter((revision) => revision.project.id === projectId).length + 1;
       const revision = { id: id(), number, createdAt: now(), project: copy(project), estimate };
       state.revisions.push(revision);
@@ -145,8 +166,14 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       const state = read();
       if (!Object.hasOwn(state.libraries, library)) throw new Error('Unknown library.');
       const entries = state.libraries[library];
-      const saved = { ...entry, id: entry.id || id() };
-      const index = entries.findIndex(({ id }) => id === saved.id);
+      const index = entries.findIndex(({ id }) => id === entry.id);
+      const previous = entries[index];
+      const saved = { ...previous, ...entry, id: entry.id || id() };
+      if (library === 'rates' && previous && previous.unit !== saved.unit) {
+        // A value for the old unit cannot be reused implicitly.
+        saved.amount = entry.amount;
+      }
+      validateLibraryEntry(state.libraries, library, saved);
       if (index === -1) entries.push(saved);
       else entries[index] = saved;
       write(state);

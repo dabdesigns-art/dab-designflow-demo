@@ -9,8 +9,17 @@ function ratio(numerator, denominator) {
 }
 
 export function parseDecimal(value, field) {
+  if (value == null || (typeof value === 'string' && !value.trim())) {
+    throw new TypeError(`${field} is required.`);
+  }
+  // Bound work before constructing BigInts, including for pasted input.
+  if (typeof value === 'string' && value.length > 256) {
+    throw new RangeError(`${field} is too long. Use at most 256 characters.`);
+  }
   if (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value)) {
-    throw new TypeError(`${field} must be a nonnegative decimal string`);
+    const error = new TypeError(`${field} must be a nonnegative decimal string`);
+    error.userMessage = `${field} must be zero or more. Use digits and a decimal point, for example 2.5.`;
+    throw error;
   }
   const [whole, fraction = ''] = value.split('.');
   return ratio(BigInt(whole + fraction), 10n ** BigInt(fraction.length));
@@ -21,6 +30,7 @@ export function multiply(left, right) {
 }
 
 export function divide(left, right) {
+  if (right.numerator === 0n) throw new RangeError('Cannot divide by zero.');
   return ratio(left.numerator * right.denominator, left.denominator * right.numerator);
 }
 
@@ -40,9 +50,13 @@ export function formatDecimal({ numerator, denominator }) {
   // Only repeating values are truncated, at the output boundary.
   const repeats = factors !== 1n;
   let fraction = '';
-  while (remainder && (!repeats || fraction.length < 24)) {
+  // Keep leading zeros for very small values so a positive amount never displays as zero.
+  let visible = whole !== 0n;
+  while (remainder && (!repeats || fraction.length < 24 || !visible)) {
     remainder *= 10n;
-    fraction += remainder / denominator;
+    const digit = remainder / denominator;
+    fraction += digit;
+    if (digit) visible = true;
     remainder %= denominator;
   }
   fraction = fraction.replace(/0+$/, '');

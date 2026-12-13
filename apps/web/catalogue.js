@@ -1,0 +1,50 @@
+import { parseRate } from '../../src/estimation/estimate.js';
+import { isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
+import { setMeasurementKind } from './estimate-draft.js';
+
+export function validateRateUnit(libraries, rateId, unit) {
+  if (!Object.values(rateUnits).some((units) => units.includes(unit))) {
+    throw new Error('Choose a supported pricing unit.');
+  }
+  const conflicts = libraries.items.filter((item) =>
+    rateId && item.rateId === rateId && !isCompatibleRate(item.kind, unit));
+  if (conflicts.length) {
+    const names = conflicts.map((item) => item.name).join(', ');
+    throw new Error(`This unit is incompatible with ${names}. Choose a compatible unit or create a separate rate.`);
+  }
+}
+
+export function validateLibraryEntry(libraries, library, entry) {
+  if (!entry.name?.trim()) throw new Error('Enter a name.');
+  if (library === 'rates') {
+    validateRateUnit(libraries, entry.id, entry.unit);
+    parseRate(entry.amount);
+  }
+  if (library === 'items') {
+    if (!Object.hasOwn(rateUnits, entry.kind)) throw new Error('Choose a measurement type.');
+    const rate = libraries.rates.find(({ id }) => id === entry.rateId);
+    if (!rate) throw new Error('Select an existing demo rate for this item.');
+    if (!isCompatibleRate(entry.kind, rate.unit)) {
+      throw new Error('Select a rate that matches the measurement type.');
+    }
+    parseRate(rate.amount);
+    if (entry.materialId && !libraries.materials.some(({ id }) => id === entry.materialId)) {
+      throw new Error('Select an existing material or choose None.');
+    }
+  }
+}
+
+// Read the current catalogue only when adding a line. Existing lines own their values.
+export function createCatalogueItem(libraries, entryId, itemId, system) {
+  const entry = libraries.items.find(({ id }) => id === entryId);
+  if (!entry) throw new Error('Choose an available item.');
+  validateLibraryEntry(libraries, 'items', entry);
+  const rate = libraries.rates.find(({ id }) => id === entry.rateId);
+  const material = libraries.materials.find(({ id }) => id === entry.materialId);
+  const item = setMeasurementKind({ id: itemId, label: entry.name }, entry.kind, system);
+  item.trade = entry.trade;
+  item.material = material?.name;
+  item.specification = material?.specification;
+  item.rate = { amount: rate.amount, unit: rate.unit };
+  return item;
+}

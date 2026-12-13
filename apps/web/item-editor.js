@@ -109,11 +109,14 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
 
   const type = fieldSelect('Measurement', item.measurement.kind, Object.entries(measurementLabels), changeKind);
   const rates = element('div', 'field-pair');
+  const rate = item.rate ?? { amount: '', unit: rateUnits[item.measurement.kind][0] };
   rates.append(
-    fieldInput('Demo rate (₹)', item.rate.amount, (amount) => { item.rate.amount = amount; update(); }, 'decimal'),
-    fieldSelect('Rate unit', item.rate.unit, rateUnits[item.measurement.kind].map((unit) => [unit, rateUnitLabel(unit)]), (unit) => {
-      item.rate.unit = unit;
-      item.rate.amount = '';
+    fieldInput('Demo rate (₹)', rate.amount ?? '', (amount) => {
+      item.rate = { ...(item.rate ?? rate), amount };
+      update();
+    }, 'decimal'),
+    fieldSelect('Rate unit', rate.unit, rateUnits[item.measurement.kind].map((unit) => [unit, rateUnitLabel(unit)]), (unit) => {
+      item.rate = { unit, amount: '' };
       rates.querySelector('input').value = '';
       update();
     }),
@@ -126,10 +129,8 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
   } else {
     fields.append(type, measurementControls(item, update), rates);
   }
-  if (clientMode && !requirementsOnly) {
-    const text = item.rate.amount ? `Demo rate ${money(item.rate.amount)} / ${rateUnitLabel(item.rate.unit)}` : 'Demo rate missing';
-    fields.append(element('p', 'muted', text));
-  }
+  const rateText = element('p', 'muted');
+  if (clientMode && !requirementsOnly) fields.append(rateText);
   const results = element('div', 'item-results');
   const quantity = element('output');
   const amount = element('output');
@@ -153,12 +154,19 @@ export function createItemEditor(item, { update, changeKind, remove, money, requ
     details.append(attributes);
     card.append(details);
   }
-  if (!requirementsOnly) card.append(results, error);
+  if (!requirementsOnly) card.append(results);
+  card.append(error);
+  error.setAttribute('role', 'status');
   return {
     card,
     nameInput: name.querySelector('input'),
     typeSelect: type.querySelector('select'),
     setResult(result) {
+      if (result.line && clientMode) {
+        rateText.textContent = `Demo rate ${money(result.line.rate.amount)} / ${rateUnitLabel(result.line.rate.unit)}`;
+      } else {
+        rateText.textContent = '';
+      }
       quantity.textContent = result.line ? `${result.line.quantity} ${rateUnitLabel(result.line.rate.unit)}` : '—';
       amount.textContent = money(result.line?.amount);
       error.textContent = result.error ?? '';

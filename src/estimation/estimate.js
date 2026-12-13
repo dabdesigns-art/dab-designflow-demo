@@ -22,13 +22,13 @@ export class EstimationItemError extends Error {
   }
 }
 
+export function parseRate(amount) {
+  return parseDecimal(amount, 'Rate amount');
+}
+
 function calculateLine(item, spaceId) {
   try {
-    if (item.rate?.amount == null || item.rate.amount === '') {
-      throw new TypeError('Rate amount is required');
-    }
-
-    const rate = parseDecimal(item.rate.amount, 'rate amount');
+    const rate = parseRate(item.rate?.amount);
     const quantity = measure(item.measurement, item.rate.unit);
     return { rate, quantity, amount: multiply(quantity, rate) };
   } catch (cause) {
@@ -57,10 +57,23 @@ export function calculateEstimateLine(item, spaceId) {
  * @param {Project} project
  */
 export function calculateEstimate(project) {
+  if (!Array.isArray(project?.spaces) || !project.spaces.length) {
+    throw new TypeError('Add at least one room to the project.');
+  }
+  const spaceIds = new Set();
   let subtotal = zero;
   const spaces = project.spaces.map((space) => {
+    if (!space?.id || spaceIds.has(space.id) || !Array.isArray(space.items)) {
+      throw new TypeError('Check the room list for missing or duplicate rooms.');
+    }
+    spaceIds.add(space.id);
+    const itemIds = new Set();
     let spaceSubtotal = zero;
     const lines = space.items.map((item) => {
+      if (!item?.id || itemIds.has(item.id)) {
+        throw new TypeError('Check this room for missing or duplicate BOQ item IDs.');
+      }
+      itemIds.add(item.id);
       const line = calculateLine(item, space.id);
       spaceSubtotal = add(spaceSubtotal, line.amount);
       return formatLine(item, line);

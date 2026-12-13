@@ -21,6 +21,10 @@ export const rateUnits = Object.freeze({
   lumpSum: Object.freeze([...lumpSumUnits.keys()]),
 });
 
+export function isCompatibleRate(kind, unit) {
+  return Object.hasOwn(rateUnits, kind) && rateUnits[kind].includes(unit);
+}
+
 function unitFactor(units, unit, field) {
   if (!units.has(unit)) throw new RangeError(`Incompatible unit for ${field}`);
   return units.get(unit);
@@ -39,8 +43,8 @@ function feetAndInchesInMetres(dimension, field) {
 function lengthInMetres(dimension, field) {
   const length = dimension?.unit === 'ft-in'
     ? feetAndInchesInMetres(dimension, field)
-    : multiply(parseDecimal(dimension?.value, `${field} dimension`),
-      unitFactor(lengthUnits, dimension.unit, 'dimension'));
+    : multiply(parseDecimal(dimension?.value, field),
+      unitFactor(lengthUnits, dimension.unit, `dimension (${field})`));
   if (length.numerator === 0n) throw new RangeError(`${field} must be greater than zero`);
   return length;
 }
@@ -55,11 +59,11 @@ export function measure(measurement, rateUnit) {
       return divide(lengthInMetres(measurement.length, 'Length'), unitFactor(lengthUnits, rateUnit, 'linear rate'));
     case 'count': {
       unitFactor(countUnits, rateUnit, 'count rate');
-      const count = parseDecimal(measurement.count, 'count');
-      if (measurement.count.includes('.') || count.numerator === 0n) {
-        throw new RangeError('Count must be a positive integer');
+      const value = measurement.count;
+      if (typeof value !== 'string' || !/^\d+$/.test(value) || /^0+$/.test(value)) {
+        throw new RangeError('Count must be a positive integer, for example 3.');
       }
-      return count;
+      return parseDecimal(value, 'Count');
     }
     case 'lumpSum':
       return unitFactor(lumpSumUnits, rateUnit, 'lump-sum rate');

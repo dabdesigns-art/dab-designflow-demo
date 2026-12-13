@@ -1,5 +1,5 @@
-import { parseDecimal } from '../../src/estimation/decimal.js';
-import { rateUnits } from '../../src/estimation/measurement.js';
+import { isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
+import { validateRateUnit } from './catalogue.js';
 import { measurementLabels } from './estimate-draft.js';
 import { escapeHtml as h, selected } from './format.js';
 import { rateUnitLabel } from './item-editor.js';
@@ -42,36 +42,55 @@ export function renderLibrary(root, store, key, entryId, refresh) {
       <form class="site-card form-layout">
         <h2>${entry.id ? 'Edit entry' : 'New entry'}</h2>
         ${input('Name', 'name', entry.name)}${fields(key, entry, data)}
-        <div><button class="primary">Save library entry</button></div><p role="status"></p>
+        <p role="status" class="status-error"></p>
+        <div><button class="primary">Save library entry</button></div>
       </form>
     </section>`;
   const form = root.querySelector('form');
+  const status = form.querySelector('[role="status"]');
+  const save = form.querySelector('button');
+  if (key === 'rates') {
+    const unit = form.elements.namedItem('unit');
+    const amount = form.elements.namedItem('amount');
+    unit.addEventListener('change', () => {
+      amount.value = '';
+      try {
+        validateRateUnit(data, entry.id, unit.value);
+        save.disabled = false;
+        status.textContent = 'Enter the amount for the selected unit.';
+      } catch (error) {
+        save.disabled = true;
+        status.textContent = error.message;
+      }
+    });
+  }
   if (key === 'items') {
     const kind = form.elements.namedItem('kind');
     const rate = form.elements.namedItem('rateId');
     function filterRates() {
       const current = rate.value;
-      const options = data.rates.filter(({ unit }) => rateUnits[kind.value].includes(unit));
+      const options = data.rates.filter(({ unit }) => isCompatibleRate(kind.value, unit));
       rate.replaceChildren(new Option('Select a rate', ''),
         ...options.map(({ id, name, unit }) => new Option(`${name} / ${rateUnitLabel(unit)}`, id)));
       rate.value = options.some(({ id }) => id === current) ? current : '';
+      status.textContent = rate.value ? '' : 'Choose a compatible rate before saving this item.';
     }
     kind.addEventListener('change', filterRates);
+    rate.addEventListener('change', () => {
+      status.textContent = rate.value ? '' : 'Choose a compatible rate before saving this item.';
+    });
     filterRates();
   }
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const status = form.querySelector('[role="status"]');
     try {
       const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
-      if (!values.name) throw new Error('Enter a name.');
-      if (key === 'rates') parseDecimal(values.amount, 'Demo rate');
       store.saveLibraryEntry(key, { ...values, id: entry.id });
       if (location.hash !== `#${path}`) location.hash = path;
       else refresh();
       root.querySelector('[role="status"]')?.replaceChildren('Library entry saved.');
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = error.userMessage ?? error.message;
     }
   });
 }

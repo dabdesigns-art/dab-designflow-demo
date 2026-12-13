@@ -1,5 +1,5 @@
 import { calculateEstimate, calculateEstimateLine, EstimationItemError } from '../../src/estimation/estimate.js';
-import { rateUnits } from '../../src/estimation/measurement.js';
+import { measure, rateUnits } from '../../src/estimation/measurement.js';
 
 export const measurementLabels = Object.freeze({
   area: 'Area',
@@ -68,28 +68,49 @@ export function createSampleProject() {
   };
 }
 
-export function evaluateDraft(project) {
+// Guest checks stop at measurement validation. Rates and totals stay behind sign-in.
+export function requirementError(item) {
+  if (!item.label?.trim()) return 'Enter an item name.';
+  try {
+    measure(item.measurement, rateUnits[item.measurement.kind]?.[0]);
+    return '';
+  } catch (error) {
+    return error.userMessage ?? error.message;
+  }
+}
+
+export function describeIssue(project, error) {
+  if (!(error instanceof EstimationItemError)) return error.userMessage ?? error.message;
+  const room = project.spaces.find(({ id }) => id === error.spaceId);
+  const item = room.items.find(({ id }) => id === error.itemId);
+  return `${room.name} · ${item.label || 'Untitled item'} — ${error.cause.userMessage ?? error.cause.message}`;
+}
+
+export function evaluateDraft(project, activeRoomId) {
+  let issue;
   try {
     const estimate = calculateEstimate(project);
     return {
       estimate,
-      lines: new Map(estimate.spaces.flatMap((space) =>
+      lines: new Map(estimate.spaces.filter((space) => !activeRoomId || space.spaceId === activeRoomId).flatMap((space) =>
         space.lines.map((line) => [line.itemId, { line }]))),
     };
   } catch (error) {
     if (!(error instanceof EstimationItemError)) throw error;
+    issue = describeIssue(project, error);
   }
 
   const lines = new Map();
   for (const space of project.spaces) {
+    if (activeRoomId && activeRoomId !== space.id) continue;
     for (const item of space.items) {
       try {
         lines.set(item.id, { line: calculateEstimateLine(item, space.id) });
       } catch (error) {
         if (!(error instanceof EstimationItemError)) throw error;
-        lines.set(item.id, { error: error.cause.message });
+        lines.set(item.id, { error: error.cause.userMessage ?? error.cause.message });
       }
     }
   }
-  return { estimate: null, lines };
+  return { estimate: null, lines, issue };
 }

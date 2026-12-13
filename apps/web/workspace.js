@@ -1,8 +1,10 @@
-import { createItem, defaultMeasurementSystem, evaluateDraft, measurementSystems, setMeasurementKind } from './estimate-draft.js';
+import { createItem, defaultMeasurementSystem, evaluateDraft, measurementSystems, requirementError, setMeasurementKind } from './estimate-draft.js';
+import { createCatalogueItem } from './catalogue.js';
+import { openRoomDialog } from './rooms.js';
 import { createItemEditor } from './item-editor.js';
 import { currencyFormatter } from './format.js';
 
-export function mountWorkspace(container, { project, requirementsOnly = false, clientMode = false, onChange, catalogue }) {
+export function mountWorkspace(container, { project, requirementsOnly, clientMode, onChange, persist, getLibraries }) {
   container.replaceChildren(document.querySelector('#estimation-workspace').content.cloneNode(true));
   const $ = (selector) => container.querySelector(selector);
   const form = $('#items');
@@ -20,9 +22,12 @@ export function mountWorkspace(container, { project, requirementsOnly = false, c
     onChange();
   });
   catalogueSelect.add(new Option(clientMode ? 'Select a requirement' : 'Custom item', ''));
-  for (const entry of catalogue) catalogueSelect.add(new Option(entry.name, entry.id));
+  for (const entry of getLibraries().items) catalogueSelect.add(new Option(entry.name, entry.id));
   if (clientMode) addButton.textContent = 'Add requirement';
-  function updateAddButton() { addButton.disabled = clientMode && !catalogueSelect.value; }
+  function updateAddButton() {
+    addButton.disabled = clientMode && !catalogueSelect.value;
+    $('#catalogue-error').textContent = '';
+  }
   catalogueSelect.addEventListener('change', updateAddButton);
   updateAddButton();
 
@@ -30,15 +35,21 @@ export function mountWorkspace(container, { project, requirementsOnly = false, c
   function updateTotals() {
     const count = room.items.length;
     $('#item-count').textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
-    if (requirementsOnly) return;
-    const { estimate, lines } = evaluateDraft(project);
-    for (const [id, editor] of editors) editor.setResult(lines.get(id));
+    if (requirementsOnly) {
+      for (const item of room.items) editors.get(item.id).setResult({ error: requirementError(item) });
+      return;
+    }
+    const { estimate, lines, issue } = evaluateDraft(project, room.id);
+    for (const item of room.items) {
+      const result = lines.get(item.id);
+      editors.get(item.id).setResult(item.label?.trim() ? result : { ...result, error: 'Enter an item name.' });
+    }
     const subtotal = estimate?.spaces.find(({ spaceId }) => spaceId === room.id)?.subtotal;
     $('#summary-count').textContent = String(project.spaces.reduce((sum, space) => sum + space.items.length, 0));
     $('#room-total').textContent = money(subtotal);
     $('#summary-room').textContent = money(subtotal);
     $('#project-total').textContent = money(estimate?.subtotal);
-    $('#summary-status').textContent = estimate ? '' : 'Resolve item errors to see the subtotal.';
+    $('#summary-status').textContent = issue ?? '';
   }
 
   function changed() { onChange(); updateTotals(); }
@@ -73,6 +84,11 @@ export function mountWorkspace(container, { project, requirementsOnly = false, c
 
   function renderRoom() {
     $('#room-title').textContent = room.name;
+    $('#room-notes').textContent = room.notes ?? '';
+    $('#catalogue-error').textContent = '';
+    $('[data-room="delete"]').disabled = project.spaces.length === 1;
+    roomSelect.replaceChildren(...project.spaces.map((space) => new Option(space.name, space.id)));
+    roomSelect.value = room.id;
     form.setAttribute('aria-label', `${room.name} estimate items`);
     editors.clear();
     form.replaceChildren(...room.items.map((item) => buildEditor(item).card));
@@ -86,21 +102,38 @@ export function mountWorkspace(container, { project, requirementsOnly = false, c
   }
 
   form.addEventListener('submit', (event) => event.preventDefault());
-  for (const space of project.spaces) roomSelect.add(new Option(space.name, space.id));
+  for (const button of container.querySelectorAll('[data-room]')) {
+    button.addEventListener('click', () => {
+      openRoomDialog($('#room-dialog'), button.dataset.room, project, room, ({ spaces, activeId }) => {
+        const previous = project.spaces;
+        project.spaces = spaces;
+        try {
+          persist();
+        } catch (error) {
+          project.spaces = previous;
+          throw error;
+        }
+        room = spaces.find((space) => space.id === activeId);
+        renderRoom();
+      });
+    });
+  }
   roomSelect.addEventListener('change', () => {
     room = project.spaces.find(({ id }) => id === roomSelect.value);
     renderRoom();
   });
   addButton.addEventListener('click', () => {
-    const entry = catalogue.find(({ id }) => id === catalogueSelect.value);
-    if (clientMode && !entry) return;
-    const item = createItem(crypto.randomUUID(), entry?.name ?? '', systemSelect.value);
-    if (entry) {
-      setMeasurementKind(item, entry.kind, systemSelect.value);
-      item.trade = entry.trade;
-      item.material = entry.material;
-      item.specification = entry.specification;
-      if (entry.rate) item.rate = { amount: entry.rate.amount, unit: entry.rate.unit };
+    if (clientMode && !catalogueSelect.value) return;
+    const id = crypto.randomUUID();
+    let item;
+    try {
+      item = catalogueSelect.value
+        ? createCatalogueItem(getLibraries(), catalogueSelect.value, id, systemSelect.value)
+        : createItem(id, '', systemSelect.value);
+      $('#catalogue-error').textContent = '';
+    } catch (error) {
+      $('#catalogue-error').textContent = `Check the item library. ${error.userMessage ?? error.message}`;
+      return;
     }
     room.items.push(item);
     form.querySelector('.empty-room')?.remove();
@@ -110,4 +143,13 @@ export function mountWorkspace(container, { project, requirementsOnly = false, c
     changed();
   });
   renderRoom();
+  return {
+    showIssue(spaceId, itemId) {
+      room = project.spaces.find((space) => space.id === spaceId);
+      renderRoom();
+      const card = editors.get(itemId).card;
+      card.tabIndex = -1;
+      card.focus();
+    },
+  };
 }

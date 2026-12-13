@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculateEstimate, EstimationItemError } from '../src/estimation/estimate.js';
 import { syntheticProject } from './fixtures/synthetic-project.js';
+import { divide, zero } from '../src/estimation/decimal.js';
+import { rateUnits } from '../src/estimation/measurement.js';
 
 function singleLine(measurement, rate) {
   return {
@@ -122,4 +124,61 @@ test('validates the feet and inches components separately', () => {
     const measurement = { kind: 'linear', length: { unit: 'ft-in', feet, inches } };
     assert.throws(() => calculateEstimate(singleLine(measurement, { amount: '1', unit: 'ft' })), message);
   }
+});
+
+test('every measurement type rejects the other pricing units and unknown units', () => {
+  const measurements = [
+    linear, { kind: 'area', first: linear.length, second: linear.length },
+    { kind: 'count', count: '1' }, { kind: 'lumpSum' },
+  ];
+  for (const measurement of measurements) {
+    for (const unit of [...Object.values(rateUnits).flat(), 'ft-in', 'unknown', undefined]) {
+      const project = singleLine(measurement, { amount: '2', unit });
+      if (rateUnits[measurement.kind].includes(unit)) {
+        assert.notEqual(calculateEstimate(project).subtotal, '0');
+      } else {
+        assert.throws(() => calculateEstimate(project), /Incompatible unit/);
+      }
+    }
+  }
+});
+
+test('rejects incomplete imperial components, malformed dimensions, counts and excessive inputs', () => {
+  const price = { unit: 'ft', amount: '1' };
+  for (const value of [undefined, null, '', ' ', '1.2.3', 'Infinity', '1e-2', '-1', '2,500', '1'.repeat(257)]) {
+    for (const length of [
+      { unit: 'ft-in', feet: '2', inches: value },
+      { unit: 'ft-in', feet: value, inches: '1' },
+      { unit: 'mm', value },
+    ]) {
+      assert.throws(() => calculateEstimate(singleLine({ kind: 'linear', length }, price)), EstimationItemError);
+    }
+    const count = singleLine({ kind: 'count', count: value }, { unit: 'each', amount: '2' });
+    assert.throws(() => calculateEstimate(count), EstimationItemError);
+    assert.throws(() => calculateEstimate(singleLine(linear, { unit: 'm', amount: value })), EstimationItemError);
+  }
+  assert.throws(() => calculateEstimate(singleLine({ kind: 'area', first: linear.length }, { unit: 'm2', amount: '1' })), /Width is required/);
+  assert.throws(() => calculateEstimate(singleLine({ kind: 'count', count: '0' }, { unit: 'each', amount: '1' })), /positive integer/);
+  assert.throws(() => divide(zero, zero), /divide by zero/);
+});
+
+test('preserves exact totals past floating point limits and prevents tiny nonzero amounts displaying as zero', () => {
+  const count = { kind: 'count', count: '9007199254740993' };
+  assert.equal(calculateEstimate(singleLine(count, { unit: 'each', amount: '0.001' })).subtotal, '9007199254740.993');
+  const tiny = calculateEstimate(singleLine(linear, { unit: 'ft', amount: '0.0000000000000000000000001' }));
+  assert.notEqual(tiny.subtotal, '0');
+  const oneInch = { kind: 'linear', length: { unit: 'ft-in', feet: '0', inches: '1' } };
+  const project = singleLine(oneInch, { unit: 'ft', amount: '1' });
+  const room = project.spaces[0];
+  room.items = Array.from({ length: 12 }, (_, index) => ({ ...room.items[0], id: String(index) }));
+  assert.equal(calculateEstimate(project).subtotal, '1');
+});
+
+test('rejects missing rooms and duplicate IDs before totals can be associated with the wrong line', () => {
+  const project = structuredClone(syntheticProject);
+  assert.throws(() => calculateEstimate({ ...project, spaces: [] }), /at least one room/);
+  const [room] = project.spaces;
+  assert.throws(() => calculateEstimate({ ...project, spaces: [room, room] }), /duplicate rooms/);
+  room.items.push(room.items[0]);
+  assert.throws(() => calculateEstimate(project), /duplicate BOQ/);
 });
