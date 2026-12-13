@@ -2,6 +2,8 @@ import { calculateEstimate, calculateEstimateLine } from '../../src/estimation/e
 import { dimensionUnits, rateUnits } from '../../src/estimation/measurement.js';
 import { validateLibraryEntry } from './catalogue.js';
 import { tradeName, tradeTotals } from './boq.js';
+import { guideIssue, serviceTotals } from './client-requirements.js';
+import { measure } from '../../src/estimation/measurement.js';
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -23,28 +25,38 @@ function strings(record, fields) {
 }
 
 function validateProject(project) {
-  strings(project, ['name', 'notes', 'propertyType', 'id', 'ownerId']);
+  strings(project, ['name', 'notes', 'propertyType', 'id', 'ownerId', 'category', 'budget', 'workType', 'location']);
+  check(project.step === undefined || [0, 1, 2, 3].includes(project.step), 'Invalid guide step.');
   check(project.id && project.name?.trim() && ['professional', 'client'].includes(project.mode)
     && project.currency === 'INR' && [undefined, 'metric', 'imperial'].includes(project.measurementSystem),
   'Invalid project information or unsupported currency.');
   unique(project.spaces, 'room');
   const names = new Set();
   for (const room of project.spaces) {
+    if (room.size !== undefined) {
+      check(room.size?.kind === 'area', 'Invalid room size.');
+      measure(room.size, 'ft2');
+    }
     strings(room, ['name', 'notes']);
     const key = room.name?.trim().replace(/\s+/g, ' ').toLowerCase();
     check(key && !names.has(key), 'Missing or repeated room name.');
     names.add(key);
     unique(room.items, 'item');
     for (const item of room.items) {
-      strings(item, ['label', 'trade', 'material', 'finish', 'specification', 'remarks']);
+      strings(item, ['label', 'trade', 'material', 'finish', 'specification', 'remarks', 'serviceId']);
+      if (item.useRoomSize) check(room.size && equal(room.size, item.measurement), 'Review the linked room size.');
       check(item.label?.trim(), 'Complete every item description first.');
       check(item.additionalMeasurements === undefined || Array.isArray(item.additionalMeasurements), 'Invalid measurement list.');
       for (const part of [item.measurement, ...(item.additionalMeasurements ?? [])]) {
         check(typeof part?.kind === 'string' && Object.hasOwn(rateUnits, part.kind), 'Unknown measurement.');
-        const dimensions = part.kind === 'area' ? [part.first, part.second] : part.kind === 'linear' ? [part.length] : [];
+        const dimensions = part.kind === 'area' && !part.area ? [part.first, part.second] : part.kind === 'linear' ? [part.length] : [];
         for (const d of dimensions) check(dimensionUnits.includes(d?.unit), 'Invalid dimension unit.');
       }
     }
+  }
+  if (project.category && project.mode === 'client' && project.spaces.some((room) => room.items.length)) {
+    const issue = guideIssue(project);
+    if (issue) throw new Error(issue.message);
   }
   return calculateEstimate(project);
 }
@@ -61,7 +73,8 @@ export function validateBackup(data) {
   const { project, libraries, revisions } = data;
   check(project && libraries, 'Missing project or libraries.');
   validateProject(project);
-  for (const key of ['materials', 'rates', 'items']) {
+  for (const key of ['materials', 'rates', 'items', 'packages']) {
+    if (key === 'packages' && libraries.packages === undefined) continue;
     unique(libraries[key], key);
     for (const entry of libraries[key]) {
       strings(entry, ['name', 'trade', 'specification', 'finish', 'remarks', 'materialId', 'rateId', 'unit', 'kind']);
@@ -76,6 +89,7 @@ export function validateBackup(data) {
     'Invalid revision order, date or ownership.');
     const estimate = validateProject(snapshot);
     check(estimate.spaces.some((room) => room.lines.length) && equal(estimate, revision.estimate)
+      && (revision.serviceTotals === undefined || equal(serviceTotals(snapshot), revision.serviceTotals))
       && (revision.tradeTotals === undefined || equal(tradeTotals(snapshot), revision.tradeTotals)),
     `Revision ${revision.number} differs from its saved measurements or totals. Restore cancelled.`);
   });

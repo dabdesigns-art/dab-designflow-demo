@@ -3,6 +3,9 @@ import { createSampleProject } from './estimate-draft.js';
 import { validateLibraryEntry } from './catalogue.js';
 import { tradeTotals } from './boq.js';
 import { instantiate, projectBackup, restoreCopy, templateFrom } from './portable.js';
+import { guideIssue, serviceTotals } from './client-requirements.js';
+
+export const enquiryStatuses = ['New', 'In review', 'Consultation planned', 'BOQ in progress', 'Awaiting client', 'Closed'];
 
 export const demoAccounts = Object.freeze([
   Object.freeze({ id: 'demo-client', name: 'Demo client', role: 'client' }),
@@ -37,7 +40,13 @@ function seedLibraries() {
 export function createDemoStore({ storage, session, id = () => crypto.randomUUID(), now = () => new Date().toISOString() }) {
   function read() {
     const saved = storage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : { projects: [], revisions: [], enquiries: [], libraries: seedLibraries(), guest: null };
+    const state = saved ? JSON.parse(saved) : { projects: [], revisions: [], enquiries: [], libraries: seedLibraries(), guest: null };
+    if (!state.libraries.packages) {
+      const itemIds = ['floor', 'light'];
+      state.libraries.packages = itemIds.every((key) => state.libraries.items.some((item) => item.id === key))
+        ? [{ id: 'floor-light', name: 'Flooring and lighting', itemIds }] : [];
+    }
+    return state;
   }
 
   function write(state) {
@@ -70,6 +79,14 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
 
   function librariesFor(state, projectId) {
     return state.projectLibraries?.find((entry) => entry.projectId === projectId)?.libraries ?? state.libraries;
+  }
+
+  function submittedRevision(state, enquiryId) {
+    requireStaff();
+    const lead = state.enquiries.find((entry) => entry.id === enquiryId);
+    const snapshot = state.revisions.find((entry) => entry.id === lead?.revisionId);
+    if (!snapshot) throw new Error('This enquiry has no saved estimate.');
+    return snapshot;
   }
 
   function ownedTemplates(state) {
@@ -131,9 +148,10 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
         state.projects[state.projects.indexOf(saved)] = { ...next, ownerId: saved.ownerId };
       });
     },
+    hasGuest() { return Boolean(read().guest); },
     getGuest() {
       const state = read();
-      return state.guest ?? newProject('Sample residential project', 'client');
+      return state.guest ?? newProject('My interior project', 'client');
     },
     saveGuest(project) {
       const state = read();
@@ -153,6 +171,10 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       const state = read();
       const project = findProject(state, projectId);
       if (!project.name?.trim()) throw new Error('Enter a project name before saving a revision.');
+      if (project.mode === 'client' && project.category) {
+        const issue = guideIssue(project);
+        if (issue) throw new Error(issue.message);
+      }
       if (!project.spaces.some((space) => space.items.length)) throw new Error('Add at least one item before saving a revision.');
       const estimate = calculateEstimate(project);
       for (const space of project.spaces) {
@@ -161,6 +183,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       }
       const number = state.revisions.filter((revision) => revision.project.id === projectId).length + 1;
       const revision = { id: id(), number, createdAt: now(), project: copy(project), estimate, tradeTotals: tradeTotals(project) };
+      if (project.mode === 'client') revision.serviceTotals = serviceTotals(project);
       state.revisions.push(revision);
       write(state);
       return copy(revision);
@@ -245,15 +268,48 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
       else entries[index] = saved;
       write(state);
     },
-    recordEnquiry({ topic, message, revisionId }) {
+    recordEnquiry({ topic, message, revisionId, purpose = 'quotation' }) {
       const state = read();
       const revision = revisionId && state.revisions.find(({ id }) => id === revisionId);
       if (revisionId && !revision) throw new Error('Estimate revision unavailable.');
       if (revision) findProject(state, revision.project.id);
-      state.enquiries.push({
-        id: id(), topic, message, revisionId: revision?.id ?? null, createdAt: now(), status: 'New',
-      });
+      if (!['quotation', 'consultation'].includes(purpose)) throw new Error('Choose a request type.');
+      const previous = revision && state.enquiries.find((entry) =>
+        entry.revisionId === revision.id && (entry.purpose ?? 'quotation') === purpose);
+      if (previous) return { id: previous.id, duplicate: true };
+      const related = revision && state.enquiries.find((entry) => entry.revisionId === revision.id && entry.professionalId);
+      const entry = {
+        id: id(), topic, message, revisionId: revision?.id ?? null, purpose: revision ? purpose : 'contact',
+        createdAt: now(), status: 'New',
+        ...(related ? { professionalId: related.professionalId } : {}),
+      };
+      state.enquiries.push(entry);
       write(state);
+      return { id: entry.id, duplicate: false };
+    },
+    getEnquiryRevision(enquiryId) {
+      return submittedRevision(read(), enquiryId);
+    },
+    convertEnquiry(enquiryId) {
+      const state = read();
+      const revision = submittedRevision(state, enquiryId);
+      const related = state.enquiries.filter((entry) => entry.revisionId === revision.id);
+      const linked = related.find((entry) => entry.professionalId);
+      if (linked) return findProject(state, linked.professionalId);
+      const project = copy(revision.project);
+      Object.assign(project, {
+        id: id(), ownerId: account().id, mode: 'professional', draftVersion: 0,
+        name: `${project.name} · Review ${revision.number}`,
+      });
+      delete project.step;
+      for (const room of project.spaces) for (const item of room.items) delete item.useRoomSize;
+      state.projects.push(project);
+      for (const entry of related) {
+        entry.professionalId = project.id;
+        if (entry.status !== 'Closed') entry.status = 'BOQ in progress';
+      }
+      write(state);
+      return copy(project);
     },
     listEnquiries() {
       requireStaff();
@@ -261,7 +317,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
     },
     updateEnquiry(enquiryId, status) {
       requireStaff();
-      if (!['New', 'In review', 'Closed'].includes(status)) throw new Error('Unknown enquiry status.');
+      if (!enquiryStatuses.includes(status)) throw new Error('Unknown enquiry status.');
       const state = read();
       const enquiry = state.enquiries.find(({ id }) => id === enquiryId);
       if (!enquiry) throw new Error('Enquiry unavailable.');

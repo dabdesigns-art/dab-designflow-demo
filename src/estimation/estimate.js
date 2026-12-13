@@ -4,6 +4,7 @@ import { measureItem } from './measurement.js';
 /** @typedef {{value: string, unit: 'ft'|'in'|'m'|'cm'|'mm'} | {unit: 'ft-in', feet: string, inches: string}} Dimension */
 /** @typedef {(
  *   {kind: 'area', first: Dimension, second: Dimension} |
+ *   {kind: 'area', area: {unit: 'ft2'|'m2'|'cm2'|'mm2', value: string}} |
  *   {kind: 'linear', length: Dimension} |
  *   {kind: 'count', count: string} |
  *   {kind: 'lumpSum'}

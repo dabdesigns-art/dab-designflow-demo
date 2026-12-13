@@ -5,7 +5,7 @@ import { escapeHtml as h, selected } from './format.js';
 import { rateUnitLabel } from './item-editor.js';
 import { link } from './site-content.js';
 
-const libraries = { items: 'Item library', materials: 'Material library', rates: 'Demo rate library' };
+const libraries = { items: 'Item library', materials: 'Material library', rates: 'Demo rate library', packages: 'Service packages' };
 const select = (label, name, value, options) => `
   <label class="field"><span class="field-label">${label}</span><select name="${name}">
     ${options.map(([key, text]) => `<option value="${h(key)}"${selected(key, value)}>${h(text)}</option>`).join('')}
@@ -15,6 +15,10 @@ const input = (label, name, value = '', mode = 'text') => `
 
 function fields(key, entry, data) {
   switch (key) {
+    case 'packages':
+      return `<fieldset class="stack"><legend>Included services</legend>${data.items.map((item) =>
+        `<label><input type="checkbox" name="itemIds" value="${h(item.id)}"${entry.itemIds?.includes(item.id) ? ' checked' : ''}> ${h(item.name)}</label>`).join('')}
+        <small>Each service keeps its own measurement and demo rate. Packages add no separate fee.</small></fieldset>`;
     case 'materials':
       return `<label class="field">Specification<textarea name="specification" required>${h(entry.specification)}</textarea></label>
         <label class="field">Finish<input name="finish" value="${h(entry.finish)}"></label>`;
@@ -26,6 +30,8 @@ function fields(key, entry, data) {
         + `<label class="field">Remarks<textarea name="remarks">${h(entry.remarks)}</textarea></label>`
         + select('Measurement', 'kind', entry.kind, Object.entries(measurementLabels))
         + select('Material', 'materialId', entry.materialId, [['', 'None'], ...data.materials.map(({ id, name }) => [id, name])])
+        + `<fieldset class="stack"><legend>Other client material choices</legend>${data.materials.map((material) =>
+          `<label><input type="checkbox" name="materialOptions" value="${h(material.id)}"${entry.materialOptions?.includes(material.id) ? ' checked' : ''}> ${h(material.name)}</label>`).join('')}</fieldset>`
         + select('Default demo rate', 'rateId', entry.rateId, [['', 'Select a rate'], ...data.rates.map(({ id, name, unit }) => [id, `${name} / ${rateUnitLabel(unit)}`])]);
   }
 }
@@ -105,6 +111,8 @@ export function renderLibrary(root, store, key, entryId, refresh) {
     event.preventDefault();
     try {
       const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
+      if (key === 'packages') values.itemIds = new FormData(form).getAll('itemIds');
+      if (key === 'items') values.materialOptions = new FormData(form).getAll('materialOptions');
       store.saveLibraryEntry(key, { ...values, id: entry.id });
       if (location.hash !== `#${path}`) location.hash = path;
       else refresh();

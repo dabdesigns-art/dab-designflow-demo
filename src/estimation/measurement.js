@@ -71,6 +71,13 @@ function lengthInMetres(dimension, field) {
 export function measure(measurement, rateUnit) {
   switch (measurement?.kind) {
     case 'area': {
+      if (measurement.area !== undefined) {
+        if (measurement.first || measurement.second) throw new Error('Choose either a known area or length and width.');
+        const value = parseDecimal(measurement.area?.value, 'Area');
+        if (!value.numerator) throw new RangeError('Area must be greater than zero.');
+        return divide(multiply(value, unitFactor(areaUnits, measurement.area.unit, 'area')),
+          unitFactor(areaUnits, rateUnit, 'area rate'));
+      }
       const area = multiply(lengthInMetres(measurement.first, 'Length'), lengthInMetres(measurement.second, 'Width'));
       return divide(area, unitFactor(areaUnits, rateUnit, 'area rate'));
     }

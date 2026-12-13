@@ -6,6 +6,9 @@ export const rateUnitLabel = (unit) => ({
   ft2: 'SFT', ft: 'RFT', each: 'NOS', lot: 'LS', m2: 'm²', cm2: 'cm²', mm2: 'mm²',
 })[unit] ?? unit;
 
+export const clientUnitLabel = (unit) =>
+  ({ ft2: 'sq ft', ft: 'ft', each: 'units', lot: 'lot' })[unit] ?? rateUnitLabel(unit);
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -67,10 +70,22 @@ function dimensionControls(label, measurement, key, update) {
   return group;
 }
 
-function measurementControls(measurement, update) {
+export function measurementControls(measurement, update, guided = false) {
   const controls = element('div', 'measurements');
   switch (measurement.kind) {
     case 'area':
+      if (measurement.area) {
+        const area = measurement.area;
+        const value = fieldInput('Area', area.value, (next) => { area.value = next; update(); }, 'decimal');
+        controls.append(value, fieldSelect('Area unit', area.unit, rateUnits.area.map((unit) =>
+          [unit, unit === 'ft2' ? 'Square feet' : rateUnitLabel(unit)]), (unit) => {
+          area.unit = unit;
+          area.value = '';
+          value.querySelector('input').value = '';
+          update();
+        }));
+        break;
+      }
       controls.append(dimensionControls('Length', measurement, 'first', update),
         dimensionControls('Width', measurement, 'second', update));
       break;
@@ -78,13 +93,13 @@ function measurementControls(measurement, update) {
       controls.append(dimensionControls('Length', measurement, 'length', update));
       break;
     case 'count':
-      controls.append(fieldInput('Unit count', measurement.count, (count) => {
+      controls.append(fieldInput(guided ? 'How many?' : 'Unit count', measurement.count, (count) => {
         measurement.count = count;
         update();
       }, 'numeric'));
       break;
     case 'lumpSum':
-      controls.append(element('p', 'fixed-quantity', 'Fixed quantity of 1 LS'));
+      controls.append(element('p', 'fixed-quantity', guided ? 'One fixed charge for this service.' : 'Fixed quantity of 1 LS'));
       break;
   }
   return controls;
@@ -93,11 +108,18 @@ function measurementControls(measurement, update) {
 export function measurementText(part) {
   const dimension = (d) => d.unit === 'ft-in' ? `${d.feet || '?'} ft ${d.inches || '?'} in` : `${d.value || '?'} ${d.unit}`;
   switch (part.kind) {
-    case 'area': return `${dimension(part.first)} × ${dimension(part.second)}`;
+    case 'area': return part.area ? `${part.area.value || '?'} ${rateUnitLabel(part.area.unit)}`
+      : `${dimension(part.first)} × ${dimension(part.second)}`;
     case 'linear': return dimension(part.length);
     case 'count': return `${part.count || '?'} units`;
     case 'lumpSum': return '1 lot';
   }
+}
+
+export function clientMeasurementText(part) {
+  if (part.area) return `${part.area.value || '?'} ${clientUnitLabel(part.area.unit)}`;
+  if (part.kind === 'lumpSum') return 'One fixed charge';
+  return measurementText(part);
 }
 
 export function quantityTrace(item, line) {

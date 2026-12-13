@@ -6,7 +6,7 @@ import { projectRows } from './boq.js';
 
 export const columns = ['Room', 'Trade', 'Description', 'Specification', 'Material', 'Finish',
   'Type', 'Length', 'Length unit', 'Length inches', 'Width', 'Width unit', 'Width inches',
-  'Count', 'Additional measurements', 'Quantity', 'Unit', 'Rate', 'Amount', 'Remarks'];
+  'Count', 'Additional measurements', 'Quantity', 'Unit', 'Rate', 'Amount', 'Remarks', 'Area', 'Area unit'];
 const aliases = {
   room: ['space', 'roomname'], description: ['itemdescription', 'itemname', 'particulars', 'item'],
   specification: ['spec', 'specifications'], type: ['kind', 'measurementtype'], quantity: ['qty'],
@@ -75,7 +75,8 @@ export function exportCSV(project) {
     return [room.name, item.trade, item.label, item.specification, item.material, item.finish, part.kind,
       ...dimensionCells(part.first ?? part.length), ...dimensionCells(part.second), part.count,
       item.additionalMeasurements?.length ? JSON.stringify(item.additionalMeasurements) : '',
-      line.quantity, rateUnitLabel(line.rate.unit), item.rate.amount, line.amount, item.remarks];
+      line.quantity, rateUnitLabel(line.rate.unit), item.rate.amount, line.amount, item.remarks,
+      part.area?.value, part.area?.unit];
   }));
 }
 
@@ -101,7 +102,12 @@ function importItem(get) {
   const quantity = get('Quantity').trim();
   const measurement = { kind };
   const used = (name) => [name, name + ' inches', name + ' unit'].some((field) => get(field).trim());
-  if (kind === 'area') {
+  if (get('Area') || get('Area unit')) {
+    if (kind !== 'area' || used('Length') || used('Width')) throw new Error('Use a known area only in place of length and width.');
+    const key = get('Area unit').trim().toLowerCase();
+    measurement.area = { value: get('Area').trim(), unit: rateUnits.area.find((u) =>
+      [u, rateUnitLabel(u).toLowerCase()].includes(key)) };
+  } else if (kind === 'area') {
     measurement.first = parseDimension(get, 'Length');
     measurement.second = parseDimension(get, 'Width');
   } else if (used('Width')) throw new Error('Width is only valid for area items.');
