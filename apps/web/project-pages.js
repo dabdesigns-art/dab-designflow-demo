@@ -34,7 +34,7 @@ export function renderProjectPage(root, { store, mode, projectId }) {
       <div class="site-card stack">
         <h2>Projects in this browser</h2>
         ${clientMode && store.hasGuest() ? '<button class="secondary" id="resume-guest">Continue guest draft with this account</button>' : ''}
-        ${saved.length ? `<ul>${saved.map((project) => `<li>${link(projectPath(mode, project.id), h(project.name?.trim() || 'Untitled project'))}</li>`).join('')}</ul>`
+        ${saved.length ? `<ul class="record-links">${saved.map((project) => `<li>${link(projectPath(mode, project.id), h(project.name?.trim() || 'Untitled project'))}</li>`).join('')}</ul>`
           : '<p class="muted">Create a project to get started.</p>'}
         <form id="new-project" class="form-layout">
           <label class="field"><span class="field-label">Project name</span><input name="name" required maxlength="100" placeholder="Demo project"></label>
@@ -120,7 +120,7 @@ export function renderProjectPage(root, { store, mode, projectId }) {
       <h2>${clientMode ? 'Saved estimates' : 'Estimate revisions'}</h2>
       ${account
         ? `<div class="actions">${clientMode ? '' : '<button class="primary" id="save-revision">Save estimate revision</button>'}${link(`/designflow/${mode}`, 'Back to projects', 'secondary')}</div>
-           ${revisions.length ? `<ul>${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(revision.createdAt.slice(0, 10))}`)}</li>`).join('')}</ul>` : ''}`
+           ${revisions.length ? `<ul class="record-links">${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(revision.createdAt.slice(0, 10))}`)}</li>`).join('')}</ul>` : ''}`
         : ''}
       <p role="status" id="project-status" class="status-error"></p>
     </section>`;
