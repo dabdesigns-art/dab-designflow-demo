@@ -26,12 +26,14 @@ export function mountTemplateSave(root, project, store) {
   root.querySelector('details').ontoggle = options;
   scope.onchange = options;
   target.onfocus = options;
-  form.onsubmit = (event) => {
+  form.onsubmit = async (event) => {
     event.preventDefault();
     try {
-      const template = store.saveTemplate(project, form.elements.title.value, { scope: scope.value, target: target.value });
+      form.inert = true;
+      const template = await store.saveTemplate(project, form.elements.title.value, { scope: scope.value, target: target.value });
       status.textContent = `Saved “${template.name}”. Open Back to projects to use or edit it.`;
     } catch (issue) { status.textContent = issue.message; }
+    finally { form.inert = false; }
   };
 }
 
@@ -49,11 +51,12 @@ export function mountTemplates(root, store, open) {
     <p role="alert" class="status-error"></p>` : '<p>Save a whole project, room or trade from a professional BOQ.</p>'}</section>`;
   if (!templates.length) return;
   const get = () => store.getTemplate(root.querySelector('select').value);
-  const run = (fn) => {
-    try { fn(get()); }
+  const run = async (fn) => {
+    try { root.inert = true; await fn(get()); }
     catch (error) { root.querySelector('[role=alert]').textContent = error.message; }
+    finally { root.inert = false; }
   };
-  root.querySelector('#apply-template').onclick = () => run((template) => open(store.createFromTemplate(template.id, root.querySelector('input').value)));
+  root.querySelector('#apply-template').onclick = () => run(async (template) => open(await store.createFromTemplate(template.id, root.querySelector('input').value)));
   function editor(original, duplicate) {
     const draft = instantiate(original, () => crypto.randomUUID());
     root.innerHTML = `<section class="site-card stack"><h2>${duplicate ? 'Duplicate' : 'Edit'} template</h2>
@@ -64,13 +67,15 @@ export function mountTemplates(root, store, open) {
       <p role="alert" class="status-error"></p></section><div id="template-sheet"></div>`;
     const done = () => mountTemplates(root, store, open);
     root.querySelector('#cancel-template').onclick = done;
-    root.querySelector('#save-template').onclick = () => {
+    root.querySelector('#save-template').onclick = async () => {
       try {
-        store.saveTemplate(draft, root.querySelector('input').value, {
+        root.inert = true;
+        await store.saveTemplate(draft, root.querySelector('input').value, {
           existing: duplicate ? undefined : original, sourceScope: original.scope,
         });
         done();
       } catch (issue) { root.querySelector('[role=alert]').textContent = issue.message; }
+      finally { root.inert = false; }
     };
     mountSheet(root.querySelector('#template-sheet'), { project: draft, getLibraries: store.getLibraries, persist() {}, onChange() {} });
   }
