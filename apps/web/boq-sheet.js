@@ -86,8 +86,8 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
       <span id="page-count"></span><button class="secondary" id="next">Next</button></div>
     <div class="sheet-scroll" tabindex="0" role="region" aria-label="Scrollable BOQ editor"><table aria-label="Bill of quantities"><thead><tr>${headings.map((name) => `<th>${name}</th>`).join('')}</tr></thead></table></div>
     <div id="end-total" class="report-total" aria-hidden="true"></div>
-    <dialog class="panel stack" aria-labelledby="edit-title"></dialog>
-    <dialog class="panel stack transfer" id="import-dialog" aria-labelledby="import-title"></dialog>
+    <dialog class="panel stack" aria-label="BOQ item details"></dialog>
+    <dialog class="panel stack transfer" id="import-dialog" aria-label="Append BOQ items"></dialog>
   </section>`;
   const table = $('table');
   const chosen = new Set();

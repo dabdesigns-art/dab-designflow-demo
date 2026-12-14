@@ -67,7 +67,7 @@ export function renderLibrary(root, store, key, entryId, refresh) {
   const form = root.querySelector('form');
   const status = form.querySelector('[role="status"]');
   const save = form.querySelector('button');
-  if (entry.id) form.querySelector('h2').dataset.routeFocus = '';
+  if (entry.id || new URLSearchParams(location.hash.split('?')[1]).has('new')) form.querySelector('h2').dataset.routeFocus = '';
   // An unmatched value must not fall back to the browser's first option on save.
   function retainUnknown(field, value) {
     const control = form.elements.namedItem(field);
