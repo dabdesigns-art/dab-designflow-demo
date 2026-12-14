@@ -145,7 +145,7 @@ export function counts(data) {
     ...Object.fromEntries(['items', 'materials', 'rates', 'packages'].map(key => [key, data.libraries[key].length])) };
 }
 
-async function parse(source) {
+export async function parseBusinessBackup(source) {
   check(typeof source === 'string' && source.length <= backupLimit, 'Choose a business backup up to 20 MB.');
   let file;
   try { file = JSON.parse(source); }
@@ -178,13 +178,13 @@ export function recoveryActions(persistence, now) {
     },
     async previewBusiness(source) {
       requireAdmin();
-      const file = await parse(source);
+      const file = await parseBusinessBackup(source);
       requireAdmin();
       return { createdAt: file.createdAt, token: file.checksum, counts: counts(file.data) };
     },
     async restoreBusiness(source, confirmedToken) {
       requireAdmin();
-      const file = await parse(source);
+      const file = await parseBusinessBackup(source);
       check(file.checksum === confirmedToken, 'Validate this file and confirm its preview before restoring.');
       persistence.publish(file.checksum, file.data);
       return file.checksum;
