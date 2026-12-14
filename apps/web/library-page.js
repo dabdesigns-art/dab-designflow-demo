@@ -117,15 +117,15 @@ export function renderLibrary(root, store, key, entryId, refresh) {
     });
     filterRates();
   }
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
       const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
       if (key === 'packages') values.itemIds = new FormData(form).getAll('itemIds');
       if (key === 'items') values.materialOptions = new FormData(form).getAll('materialOptions');
-      store.saveLibraryEntry(key, { ...values, id: entry.id });
+      await store.saveLibraryEntry(key, { ...values, id: entry.id });
       if (location.hash !== '#' + path) history.replaceState(null, '', '#' + path);
-      refresh();
+      await refresh();
       const notice = document.querySelector('#library-notice');
       feedback(notice, 'Library entry saved. Existing BOQ lines and revisions are unchanged.');
       notice.scrollIntoView({ block: 'nearest' });

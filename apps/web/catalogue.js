@@ -49,6 +49,7 @@ export function validateLibraryEntry(libraries, library, entry) {
 }
 
 export function catalogueIssue(libraries, entry) {
+  if (libraries.brief) return '';
   try {
     validateLibraryEntry(libraries, 'items', entry);
     return '';
@@ -61,6 +62,7 @@ export function catalogueIssue(libraries, entry) {
 export function createCatalogueItem(libraries, entryId, itemId, system) {
   const entry = libraries.items.find(({ id }) => id === entryId);
   if (!entry) throw new Error('Choose an available item.');
+  if (libraries.brief) return setMeasurementKind({ id: itemId, label: entry.name }, entry.kind, system);
   validateLibraryEntry(libraries, 'items', entry);
   const rate = libraries.rates.find(({ id }) => id === entry.rateId);
   const material = libraries.materials.find(({ id }) => id === entry.materialId);

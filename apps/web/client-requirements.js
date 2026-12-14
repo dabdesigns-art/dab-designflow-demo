@@ -43,6 +43,7 @@ export function addServices(room, libraries, ids, system, id = () => crypto.rand
   if (!entries.length) throw new Error('These services are already selected for this room.');
   const additions = entries.map((key) => {
     const item = createCatalogueItem(libraries, key, id(), system);
+    if (libraries.brief) delete item.rate;
     item.serviceId = key;
     if (item.measurement.kind === 'area' && room.size) {
       item.measurement = structuredClone(room.size);

@@ -38,7 +38,7 @@ export function mountGuide(container, { project, account, getLibraries, persist,
     <p id="guide-error" class="item-error" role="alert" tabindex="-1"></p>
     <div class="actions guide-footer">${button('back-step', 'Back')}${button('save-step', 'Save draft')}
       <button class="primary" id="continue-step"></button></div>
-    <small>Local demo · Use fictional details only. Drafts stay in this browser. ${account ? '' : 'Sign in only when you’re ready for an estimate.'}</small>
+    <small>${library.brief ? 'Use fictional details only. Changes stay in this tab until you submit the estimate. Reloading discards unsaved edits.' : 'Local demo · Use fictional details only. Drafts stay in this browser.'} ${account ? '' : 'Sign in only when you’re ready for an estimate.'}</small>
   </section>`;
   const stage = $('#stage');
   const error = (message) => {
@@ -49,7 +49,7 @@ export function mountGuide(container, { project, account, getLibraries, persist,
     try {
       project.activeSpace = room.id;
       persist();
-      $('#draft-status').textContent = 'Draft saved in this browser';
+      $('#draft-status').textContent = library.brief ? 'Draft held in this tab' : 'Draft saved in this browser';
       $('#guide-error').textContent = '';
       return true;
     } catch (issue) {
