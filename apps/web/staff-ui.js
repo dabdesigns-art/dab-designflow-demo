@@ -15,11 +15,11 @@ export const submit = title => `<div><button class="primary">${title}</button></
 export const note = (name, title, value = '') => field(title,
   `<textarea name="${name}" required rows="4" maxlength="4000">${h(value)}</textarea>`);
 
-export function contactFields(person = {}, optional = false) {
+export function contactFields(person = {}, optional = false, publicForm = false) {
   return `${field('Client name' + (optional ? ' (optional)' : ''), `<input name="name" maxlength="100" value="${h(person.name)}" ${optional ? '' : 'required'}>`)}
     <div class="staff-pair">
-      ${field('Demo email', `<input name="email" type="email" maxlength="180" value="${h(person.email)}">`)}
-      ${field('Demo phone', `<input name="phone" type="tel" maxlength="25" value="${h(person.phone)}">`)}
+      ${field(publicForm ? 'Email' : 'Demo email', `<input name="email" type="email" maxlength="180" value="${h(person.email)}">`)}
+      ${field(publicForm ? 'Phone' : 'Demo phone', `<input name="phone" type="tel" maxlength="25" value="${h(person.phone)}">`)}
     </div><small>${optional ? 'Contact details are optional.' : 'Provide an email or phone.'} Use fictional details only.</small>`;
 }
 
