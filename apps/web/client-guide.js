@@ -1,4 +1,4 @@
-import { escapeHtml as h, selected } from './format.js';
+import { currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { measurementControls, clientMeasurementText as measurementText } from './item-editor.js';
 import { addRoom, editRoom, deleteRoom } from './rooms.js';
 import { addServices, guideIssue, properties, roomSize, serviceError, startGuide, stepNames, syncSize, workTypes } from './client-requirements.js';
@@ -12,7 +12,7 @@ const button = (key, label) => `<button type="button" class="secondary" id="${ke
 
 export function projectDescription(project) {
   return [project.category, project.propertyType, project.workType, project.location,
-    project.budget && `Budget preference ₹${project.budget}`].filter(Boolean).join(' · ');
+    project.budget && `Budget preference ${currencyFormatter()(project.budget)}`].filter(Boolean).join(' · ');
 }
 
 export function reviewMarkup(project) {
@@ -25,7 +25,7 @@ export function reviewMarkup(project) {
     <p>Only selected services are included. Material and finish preferences need professional confirmation. Demo prices are illustrative.</p></div>`;
 }
 
-export function mountGuide(container, { project, account, getLibraries, persist, finish }) {
+export function mountGuide(container, { project, account, getLibraries, persist, finish, saveDraft }) {
   startGuide(project);
   const library = getLibraries();
   let room = project.spaces.find((space) => space.id === project.activeSpace) ?? project.spaces[0];
@@ -38,7 +38,9 @@ export function mountGuide(container, { project, account, getLibraries, persist,
     <p id="guide-error" class="item-error" role="alert" tabindex="-1"></p>
     <div class="actions guide-footer">${button('back-step', 'Back')}${button('save-step', 'Save draft')}
       <button class="primary" id="continue-step"></button></div>
-    <small>${library.brief ? 'Use fictional details only. Changes stay in this tab until you submit the estimate. Reloading discards unsaved edits.' : 'Local demo · Use fictional details only. Drafts stay in this browser.'} ${account ? '' : 'Sign in only when you’re ready for an estimate.'}</small>
+    <small>${library.brief ? (account ? 'Use fictional details only. Save your draft before leaving. This does not create an estimate.' :
+      'Use fictional details only. Sign in to save a draft or estimate. Reloading loses this guest brief.') :
+      'Local demo · Use fictional details only. Drafts stay in this browser.'}</small>
   </section>`;
   const stage = $('#stage');
   const error = (message) => {
@@ -49,7 +51,7 @@ export function mountGuide(container, { project, account, getLibraries, persist,
     try {
       project.activeSpace = room.id;
       persist();
-      $('#draft-status').textContent = library.brief ? 'Draft held in this tab' : 'Draft saved in this browser';
+      $('#draft-status').textContent = library.brief ? (account ? 'Unsaved changes' : 'Guest brief in this tab only') : 'Draft saved in this browser';
       $('#guide-error').textContent = '';
       return true;
     } catch (issue) {
@@ -293,6 +295,7 @@ export function mountGuide(container, { project, account, getLibraries, persist,
   for (const tab of container.querySelectorAll('[data-step]')) tab.onclick = () => navigate(Number(tab.dataset.step));
   $('#back-step').onclick = () => navigate(project.step - 1);
   $('#continue-step').onclick = () => navigate(project.step + 1);
-  $('#save-step').onclick = save;
+  if (library.brief && !account) $('#save-step').textContent = 'Sign in to save';
+  $('#save-step').onclick = () => { if (save()) saveDraft?.(); };
   render();
 }

@@ -1,6 +1,6 @@
 import { appendPreview, blankCSV, columns, exportCSV, previewTable, readTable } from './boq-csv.js';
 import { createSampleProject } from './estimate-draft.js';
-import { escapeHtml as h, selected } from './format.js';
+import { currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { validateBackup } from './portable.js';
 import { quantityTrace, rateUnitLabel } from './item-editor.js';
 
@@ -67,7 +67,8 @@ function exampleCSV() {
   return exportCSV(sample);
 }
 
-function previewRows(container, rows) {
+function previewRows(container, rows, onSelection) {
+  const money = currencyFormatter();
   const pageSize = 50;
   const pages = Math.ceil(rows.length / pageSize);
   let page = 0;
@@ -87,13 +88,20 @@ function previewRows(container, rows) {
       return `<tr><td>${row.number}</td><td>${h(row.room)}<br>${h(item?.trade)}</td>
         <td>${h(row.description)}<br><small>${details.filter(Boolean).map(h).join(' · ')}</small></td>
         <td>${row.line ? h(row.line.quantity + ' ' + rateUnitLabel(row.line.rate.unit)) : '—'}</td>
-        <td>${h(row.line?.rate.amount)}</td><td>${h(row.line?.amount)}</td>
-        <td class="${row.error ? 'status-error' : ''}">${h(row.error ?? (row.duplicate ? 'Possible duplicate' : 'Ready'))}</td></tr>`;
+        <td>${h(money(row.line?.rate.amount))}</td><td>${h(money(row.line?.amount))}</td>
+        <td class="${row.error ? 'status-error' : ''}">${row.duplicate
+          ? `<label><input type="checkbox" aria-label="Include repeat on row ${row.number}" data-repeat="${row.number}" ${row.include ? 'checked' : ''}> Include repeat</label>`
+          : h(row.error ?? 'Ready')}</td></tr>`;
     }).join('');
   }
   prev.onclick = () => { page--; show(); };
   next.onclick = () => { page++; show(); };
+  container.onchange = event => {
+    const row = rows.find(r => r.number === Number(event.target.dataset.repeat));
+    if (row?.duplicate) { row.include = event.target.checked; onSelection(); }
+  };
   show();
+  return show;
 }
 
 export function openImport(dialog, project, commit) {
@@ -123,22 +131,32 @@ export function openImport(dialog, project, commit) {
       preview.innerHTML = `<strong>${rows.length} rows · ${errors.length} invalid · ${duplicates} possible duplicates</strong>
         ${errors.length ? `<p class="status-error">Fix all errors and preview again. Row ${errors[0].number} — ${h(errors[0].error)}</p>` : ''}
         <div id="preview-table" class="stack"></div>
-        ${duplicates ? '<label><input type="checkbox"> Include possible duplicates as new items</label>' : ''}
+        ${duplicates ? '<label><input type="checkbox" id="include-all"> Include all possible duplicates as new items</label>' : ''}
         <button class="primary">Append items</button><p class="status-error" role="status"></p>`;
-      previewRows($('#preview-table'), rows);
-      const include = preview.querySelector('input');
+      const redraw = previewRows($('#preview-table'), rows, update);
+      const include = $('#include-all');
       const button = preview.querySelector('.primary');
       function update() {
-        const size = count + (include?.checked ? duplicates : 0);
-        button.textContent = `Append ${size} items`;
+        const selected = rows.filter(row => row.include).length;
+        if (include) {
+          include.checked = selected === duplicates;
+          include.indeterminate = selected > 0 && selected < duplicates;
+        }
+        const size = count + selected;
+        button.textContent = `Append ${size} items` + (duplicates ? ` · Skip ${duplicates - selected} repeats` : '');
         button.disabled = errors.length > 0 || !size;
       }
-      if (include) include.onchange = update;
+      if (include) include.onchange = () => {
+        for (const row of rows) if (row.duplicate) row.include = include.checked;
+        redraw();
+        update();
+      };
       update();
       button.onclick = () => {
-        if (include?.checked && !window.confirm(`Add ${duplicates} possible duplicates as separate lines?`)) return;
+        const selected = rows.filter(row => row.include).length;
+        if (duplicates && !window.confirm(`Include ${selected} possible repeats and skip ${duplicates - selected}? Review the measurements before continuing.`)) return;
         try {
-          commit(appendPreview(project, rows, include?.checked));
+          commit(appendPreview(project, rows));
           dialog.close();
         } catch (issue) { preview.querySelector('[role=status]').textContent = issueText(issue); }
       };

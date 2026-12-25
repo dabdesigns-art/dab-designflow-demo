@@ -6,6 +6,8 @@ import { projectRows } from '../apps/web/boq.js';
 import { appendPreview, autoMap, blankCSV, exportCSV, previewTable, readTable } from '../apps/web/boq-csv.js';
 import { sheetHistory } from '../apps/web/sheet-history.js';
 import { validateBackup } from '../apps/web/portable.js';
+import { reportMarkup } from '../apps/web/report.js';
+import { currencyFormatter } from '../apps/web/format.js';
 
 function setup() {
   const storage = () => {
@@ -21,6 +23,45 @@ function setup() {
 const empty = { spaces: [], currency: 'INR' };
 const parse = (text) => previewTable(readTable(text), empty);
 const wire = (data) => JSON.parse(JSON.stringify(data));
+
+const areaRows = 'Room,Description,Length,Length unit,Width,Width unit,Unit,Rate\n'
+  + 'Hall,Panel,2,ft,6,ft,SFT,1\nHall,Panel,3,ft,4,ft,SFT,1';
+
+test('equal areas retain distinct dimensions through CSV, revision and all report views', () => {
+  const rows = parse(areaRows);
+  assert.deepEqual(rows.map(r => [r.duplicate, r.line.amount]), [[false,'12'],[false,'12']]);
+  const {store,project} = setup();
+  project.spaces = appendPreview(empty,rows);
+  store.saveProject(project);
+  const saved = store.saveRevision(project.id);
+  assert.equal(saved.estimate.subtotal,'24');
+  assert.equal(calculateEstimate({...empty,spaces:appendPreview(empty,parse(exportCSV(project)))}).subtotal,'24');
+  for (const view of ['room','trade','consolidated']) {
+    assert.match(reportMarkup(store.getRevision(saved.id),view),/Grand total ₹24\.00/);
+  }
+});
+
+test('CSV distinguishes units, rooms and additional measurements while reconciling individual repeats', () => {
+  const rows = parse(areaRows + '\nHall,Panel,24,in,6,ft,SFT,1\nOffice,Panel,2,ft,6,ft,SFT,1'
+    + '\nHall,Panel,02.00,ft,6,ft,SFT,1\nHall,Panel,3,ft,4,ft,SFT,1');
+  assert.deepEqual(rows.map(r => r.duplicate), [false,false,false,false,true,true]);
+  rows[4].include = true;
+  assert.equal(calculateEstimate({...empty,spaces:appendPreview(empty,rows)}).subtotal,'60');
+  const part = value => ({kind:'linear', length:{unit:'ft',value}});
+  const items = ['1','2','1'].map((v,i)=>({label:'Trim',id:String(i),measurement:part(v),
+    additionalMeasurements:[part(v==='1'?'3':'2')], rate:{amount:'1',unit:'ft'}}));
+  assert.deepEqual(parse(exportCSV({spaces:[{name:'Hall',items}]})).map(r=>r.duplicate),[false,false,true]);
+});
+
+test('currency display bounds repeating fractions and carries paise without losing large integer precision', () => {
+  const money = currencyFormatter();
+  assert.equal(money('0.333333333333333333333333'),'₹0.33');
+  assert.equal(money('0.999999999999999999999999'),'₹1.00');
+  assert.equal(money('9007199254740993.005'),'₹9,00,71,99,25,47,40,993.01');
+  assert.equal(money('0'),'₹0.00');
+  assert.equal(money('0.0001'),'<₹0.01');
+  assert.equal(money(undefined),'—');
+});
 
 test('CSV round trip preserves quoted text, inches, metric extras, NOS, LS, exact totals and formula-like notes', () => {
   const { project } = setup();

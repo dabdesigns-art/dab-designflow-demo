@@ -181,7 +181,7 @@ test('print markup identifies approval, omits private notes, escapes terms and m
   assert.match(render(draft), /Unapproved/);
   const html = render(store.changeQuote(draft.id, 'Approved', true));
   assert.match(html, /Professional quotation/);
-  assert.match(html, /₹34,070.625/);
+  assert.match(html, /₹34,070\.63/);
   assert.match(html, /&lt;terms&gt;/);
   assert.doesNotMatch(html, /PRIVATE|<terms>|Indicative estimate/);
   assert.throws(() => render({ ...draft, total: '1' }), /match/);

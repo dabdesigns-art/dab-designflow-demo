@@ -32,7 +32,7 @@ export function editItem(dialog, project, source, roomId, libraries, apply) {
   function render() {
     const choices = libraries.rates.filter(({ unit }) => isCompatibleRate(item.measurement.kind, unit));
     rates.replaceChildren(new Option('Choose a compatible rate', ''), ...choices.map((rate) =>
-      new Option(`${rate.name} · ${rate.amount} / ${rateUnitLabel(rate.unit)}`, rate.id)));
+      new Option(`${rate.name} · ${money(rate.amount)} / ${rateUnitLabel(rate.unit)}`, rate.id)));
     editor = createItemEditor(item, {
       update, money, expanded: true, system: project.measurementSystem,
       changeKind(kind) {

@@ -2,10 +2,11 @@ import { filterList, feedback } from './interface.js';
 import { isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
 import { catalogueIssue, validateRateUnit } from './catalogue.js';
 import { measurementLabels } from './estimate-draft.js';
-import { escapeHtml as h, selected } from './format.js';
+import { currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { rateUnitLabel } from './item-editor.js';
 import { link } from './site-content.js';
 
+const money = currencyFormatter();
 const libraries = { items: 'Item library', materials: 'Material library', rates: 'Demo rate library', packages: 'Service packages' };
 const select = (label, name, value, options) => `
   <label class="field"><span class="field-label">${label}</span><select name="${name}">
@@ -49,7 +50,7 @@ export function renderLibrary(root, store, key, entryId, refresh) {
     <section class="site-section project-grid library-grid">
       <div class="site-card stack"><h2>${libraries[key]}</h2><ul class="record-links">
         ${data[key].map((record) => `<li>${link(`${path}&entry=${encodeURIComponent(record.id)}`, h(record.name), record.id === entry.id ? 'selected-record' : 'text-link')}
-          ${key === 'rates' ? `<small>₹${h(record.amount)} / ${h(rateUnitLabel(record.unit))}</small>` : ''}
+          ${key === 'rates' ? `<small>${h(money(record.amount))} / ${h(rateUnitLabel(record.unit))}</small>` : ''}
           ${key === 'items' && catalogueIssue(data, record) ? `<div class="status-error">${h(catalogueIssue(data, record))}</div>` : ''}</li>`).join('')}
       </ul>${!data[key].length ? '<p class="empty-state">No entries yet. Add the first one here.</p>' : ''}<button type="button" id="new-entry" class="secondary">Add entry</button></div>
       <form class="site-card form-layout">

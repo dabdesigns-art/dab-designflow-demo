@@ -135,8 +135,23 @@ function importItem(get) {
 }
 
 const normalize = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+// Equal quantities can describe different geometry. Keep entered units and part order.
+const numeric = value => value?.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+const dimensionKey = d => d.unit === 'ft-in'
+  ? [d.unit, numeric(d.feet), numeric(d.inches)]
+  : [d.unit, numeric(d.value)];
+function measurementKey(part) {
+  switch (part.kind) {
+    case 'area': return part.area ? ['area', dimensionKey(part.area)]
+      : ['area', dimensionKey(part.first), dimensionKey(part.second)];
+    case 'linear': return ['linear', dimensionKey(part.length)];
+    case 'count': return ['count', numeric(part.count)];
+    default: return [part.kind];
+  }
+}
 const signature = (room, item, line) => JSON.stringify([normalize(room), ...['label', 'trade', 'material', 'finish', 'specification', 'remarks']
-  .map((key) => normalize(item[key] ?? '')), line.quantity, line.rate.unit, line.rate.amount]);
+  .map((key) => normalize(item[key] ?? '')), line.quantity, line.rate.unit, line.rate.amount,
+  [item.measurement, ...(item.additionalMeasurements ?? [])].map(measurementKey)]);
 
 export function previewTable(table, project) {
   const { mapping, headers } = table;
@@ -174,7 +189,7 @@ export function previewTable(table, project) {
 
 export function appendPreview(project, preview, includeDuplicates = false, id = () => crypto.randomUUID()) {
   if (preview.some((row) => row.error)) throw new Error('Resolve all invalid rows first.');
-  const selected = preview.filter((row) => includeDuplicates || !row.duplicate);
+  const selected = preview.filter((row) => includeDuplicates || row.include || !row.duplicate);
   if (!selected.length) throw new Error('No new items to append.');
   const spaces = structuredClone(project.spaces);
   const rooms = new Map(spaces.map((room) => [normalize(room.name), room]));

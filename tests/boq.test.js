@@ -184,7 +184,8 @@ test('all report views use escaped snapshot details, totals and trace, including
     assert.match(html, /&lt;script&gt;/);
     assert.match(html, /Matte/);
     assert.match(html, /6 units = 6 NOS/);
-    assert.match(html, /35,770.625/);
+    assert.equal(saved.estimate.subtotal,'35770.625');
+    assert.match(html, /35,770\.63/);
     assert.match(html, /<thead>/);
     assert.equal(html.split('Ceiling downlights').length, 2);
   }
