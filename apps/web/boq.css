@@ -11,7 +11,21 @@
   .measurement-list { grid-column: 1 / -1; grid-row: 2; }
   .measurement-list .measurements { grid-row: auto; }
 }
-.boq { margin-block: 18px; font-size: .9rem; }
+.boq.stack { margin-block: 14px; font-size: .9rem; gap: 10px; }
+.boq .sheet-entry, .boq .sheet-filters { gap: 8px; }
+.boq .sheet-entry .field { flex: 1 1 195px; }
+.boq .sheet-entry select { width: 100%; text-overflow: ellipsis; }
+.boq .sheet-entry > span { align-self: center; font-size: .78rem; }
+.boq .sheet-overview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.boq .sheet-overview .sheet-total { flex: 1 1 450px; }
+.boq .sheet-overview details { font-size: .8rem; }
+.boq .sheet-overview details[open] { flex-basis: 100%; }
+.boq .sheet-overview details p { margin-block: 6px; }
+.boq .column-switch, .sheet-scroll .row-context, #filter-toggle { display: none; }
+.boq .sheet-overview details { margin-top: 0; }
+.boq .sheet-overview { padding: 10px 12px; }
+.boq .toolbar .column-switch { min-width: 0; white-space: nowrap; align-self: center; }
+.boq .sheet-entry > button, .boq .sheet-filters > button { padding-inline: 12px; }
 .boq .toolbar > :is(input, select, label, span) { width: auto; max-width: 100%; }
 .boq .toolbar > :is(input, select) { flex: 1 1 130px; }
 .project-tools { margin-top: 14px; }
@@ -32,24 +46,40 @@
 .boq dialog .toolbar label { flex: 1 1 180px; }
 .boq dialog > .actions { position: sticky; bottom: 0; background: var(--charcoal); padding: 10px 0; }
 .sheet-scroll { max-height: 66vh; overflow: auto; border: var(--rule); border-radius: var(--radius); scroll-padding: 54px 0 0 60px; }
-.sheet-scroll table { table-layout: fixed; min-width: 1310px; font-size: .8rem; border-collapse: separate; border-spacing: 0; }
-.sheet-scroll :is(th,td) { padding: 6px 4px; }
+.sheet-scroll table { table-layout: fixed; min-width: 1210px; font-size: .8rem; border-collapse: separate; border-spacing: 0; }
+.sheet-scroll :is(th,td) { padding: 4px; vertical-align: middle; overflow-wrap: anywhere; }
 .sheet-scroll thead th { position: sticky; top: 0; background: var(--soft-charcoal); color: var(--ivory); z-index: 2; padding-block: 11px; }
-.sheet-scroll thead th:nth-child(1) { width: 56px; }
-.sheet-scroll thead th:nth-child(4) { width: 14%; }
-.sheet-scroll thead th:nth-child(5) { width: 12%; }
-.sheet-scroll thead th:nth-child(7) { width: 65px; }
-.sheet-scroll thead th:nth-child(8) { width: 78px; }
-.sheet-scroll thead th:nth-child(9) { width: 90px; }
-.sheet-scroll thead th:last-child { width: 130px; }
+.sheet-scroll thead th:first-child { width: 54px; }
+.sheet-scroll thead th:nth-child(4) { width: 13%; }
+.sheet-scroll thead th:nth-child(5) { width: 11%; }
+.sheet-scroll thead th:nth-child(6) { width: 176px; }
+.sheet-scroll thead th:nth-child(7) { width: 74px; }
+.sheet-scroll thead th:nth-child(8) { width: 76px; }
+.sheet-scroll thead th:nth-child(9) { width: 93px; }
+.sheet-scroll thead th:nth-child(10) { width: 116px; }
+.sheet-scroll thead th:last-child { width: 128px; }
+.sheet-scroll thead th:is(:nth-child(7),:nth-child(9),:nth-child(10)) { text-align: right; }
 .sheet-scroll tr[data-row] td:first-child { position: sticky; left: 0; background: var(--charcoal); z-index: 1; }
 .sheet-scroll tr:focus-within { background: var(--soft-charcoal); }
 .sheet-scroll :is(input,textarea,select,button) { font-size: .8rem; padding: 5px; }
-.sheet-scroll button { min-height: 34px; overflow-wrap: anywhere; }
-.sheet-scroll td:last-child button { margin: 0 2px 2px 0; }
+.sheet-scroll button { min-height: 32px; overflow-wrap: anywhere; }
+.sheet-scroll .line-actions { display: flex; gap: 4px; }
+.sheet-scroll .line-actions + .line-actions { margin-top: 4px; }
+.sheet-scroll .line-actions button { flex: 1 1 auto; min-width: 25px; padding: 3px; font-size: .75rem; white-space: nowrap; }
+.sheet-scroll .line-actions [data-act=delete] { min-width: 47px; }
+.sheet-scroll .quick-size { display: flex; align-items: center; gap: 5px; }
+.sheet-scroll .quick-size + .quick-size { margin-top: 4px; }
+.sheet-scroll .quick-size b { width: 14px; font-size: .7rem; font-weight: 500; color: var(--neutral); }
+.sheet-scroll .quick-size span { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 3px; }
+.sheet-scroll .quick-size small { flex: none; font-size: .72rem; }
+.sheet-scroll input:is([inputmode=decimal],[inputmode=numeric]) { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-scroll input, .sheet-scroll select { min-height: 36px; }
+.sheet-scroll .quick-size input { min-height: 32px; }
+.sheet-scroll textarea { display: block; line-height: 1.4; }
 .sheet-scroll tr:has(input[type=checkbox]:checked) { background: color-mix(in srgb, var(--gold) 12%, transparent); }
 .sheet-scroll [data-act=delete] { color: var(--error); }
-.sheet-scroll :is(.amount,.qty) { display: block; text-align: end; margin-top: 8px; }
+.sheet-scroll :is(.amount,.qty) { display: block; text-align: end; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sheet-scroll select { text-overflow: ellipsis; }
 .sheet-scroll :is(.subtotal,.amount), .sheet-total strong { color: var(--gold); }
 .sheet-scroll .subtotal { background: var(--charcoal); padding: 9px; overflow-wrap: anywhere; }
 .sheet-total { justify-content: space-between; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -84,7 +114,50 @@
   .bill-subtotal, .report-total { break-before: avoid; }
   .report-total { font-size: 13pt; margin-top: 8pt; }
 }
+@media (min-width: 1360px) {
+  .sheet-scroll thead th:nth-child(2) { width: 130px; }
+}
+@media (min-width: 721px) and (max-width: 1279px) {
+  .boq .column-switch { display: inline-block; }
+  .boq:not(:has(#all-columns:checked)) .sheet-scroll {
+    & table { min-width: 730px; }
+    & tr:not(.group-row) > :is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(11)) { display: none; }
+    & .row-context { display: block; margin-top: 4px; font-size: .72rem; }
+    /* A subtotal spans all twelve columns, including four hidden cells. Allocate
+       the remaining width explicitly so phantom columns don't shrink descriptions. */
+    & thead th:first-child { width: 5.5%; }
+    & thead th:nth-child(4) { width: 16%; }
+    & thead th:nth-child(6) { width: 20%; }
+    & thead th:nth-child(7) { width: 9.5%; }
+    & thead th:nth-child(8) { width: 9.5%; }
+    & thead th:nth-child(9) { width: 10.5%; }
+    & thead th:nth-child(10) { width: 13.5%; }
+    & thead th:last-child { width: 15.5%; }
+  }
+  .boq .sheet-entry > span { align-self: center; }
+  .boq .sheet-filters > :is(input,select) { flex-basis: 22%; }
+}
 @media (max-width: 720px) {
+  .boq .sheet-entry, .boq .sheet-filters { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; }
+  .boq .sheet-entry > *, .boq .sheet-filters > * { grid-column: span 3; }
+  .boq .sheet-filters:not(.expanded) { display: none; }
+  .boq #filter-toggle { display: block; }
+  .boq .sheet-entry > button { grid-column: span 2; }
+  .boq .sheet-entry > #import-csv { font-size: .74rem; }
+  .boq .sheet-overview .sheet-total { gap: 2px; }
+  .boq .sheet-overview { gap: 3px; }
+  .boq .sheet-entry .field select { font-size: .87rem; }
+  .boq .sheet-entry > label.field { min-width: 0; font-size: .78rem; }
+  .boq .sheet-entry > span { grid-column: 1 / -1; }
+  .boq .sheet-entry > button, .boq .sheet-filters > button { padding-inline: 4px; font-size: .8rem; }
+  .boq .sheet-filters > :is(input,select), .boq .sheet-entry select { padding-inline: 6px; }
+  .sheet-scroll .line-actions { display: contents; }
+  .sheet-scroll td:last-child { display: flex; gap: 5px; flex-wrap: wrap; }
+  .sheet-scroll .quick-size input { min-height: 42px; }
+  .sheet-scroll .quick-size b { width: 20px; }
+  .sheet-scroll .quick-size span { gap: 7px; }
+  .sheet-scroll tr[data-row] input:is([inputmode=decimal],[inputmode=numeric]) { text-align: left; }
+  .sheet-scroll td:nth-child(7) .qty { margin-top: 8px; }
   .sheet-scroll td:last-child button { min-width: 42px; }
   .boq dialog .item-fields { grid-template-columns: minmax(0,1fr); }
   .boq dialog .measurements { grid-auto-flow: row; }
