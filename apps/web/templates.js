@@ -1,4 +1,4 @@
-import { escapeHtml as h } from './format.js';
+import { counted, escapeHtml as h } from './format.js';
 import { projectRows, tradeName } from './boq.js';
 import { mountSheet } from './boq-sheet.js';
 import { instantiate } from './portable.js';
@@ -42,7 +42,7 @@ export function mountTemplates(root, store, open) {
   root.innerHTML = `<section class="site-card stack"><h2>Reusable BOQ templates</h2>
     ${templates.length ? `<div class="toolbar">
       <label class="field">Saved template<select>${templates.map((t) =>
-        `<option value="${h(t.id)}">${h(t.name)} · ${h(t.scope)} · ${projectRows(t).length} items</option>`).join('')}</select></label>
+        `<option value="${h(t.id)}">${h(t.name)} · ${h(t.scope)} · ${counted(projectRows(t).length, 'item')}</option>`).join('')}</select></label>
       <button class="secondary" id="edit-template">Edit template</button>
       <button class="secondary" id="duplicate-template">Duplicate template</button>
     </div>

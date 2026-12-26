@@ -1,3 +1,27 @@
+/* The standalone website does not load this application stylesheet. */
+#main-content:has(.flow-nav) :is(.primary, .secondary, .remove) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ivory);
+  background: transparent;
+  border: 1px solid var(--ivory);
+  border-radius: var(--control-radius);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#main-content:has(.flow-nav) :is(.primary, .secondary, .remove):not(.sheet-scroll *, .sheet-entry > *, .sheet-filters > *) {
+  min-height: var(--control-height);
+  padding: 9px var(--space-4);
+  font-size: var(--text-sm);
+}
+#main-content:has(.flow-nav) :is(.primary, .secondary, .remove):is(:hover, :focus-visible, :active, [aria-pressed=true], [aria-current=page]):not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold);
+}
 .site-page:has(.boq) { width: min(100% - 36px, 1680px); padding-top: 18px; }
 .boq-heading { font-size: 1.5rem; margin-bottom: 10px; }
 .project-details { padding: 10px 14px; }
@@ -44,7 +68,18 @@
 .boq dialog:not([open]), .boq :is(.status-error,.item-error):empty { display: none; }
 .boq dialog { width: min(94vw, 940px); color: var(--ivory); max-height: 92dvh; }
 .boq dialog .toolbar label { flex: 1 1 180px; }
-.boq dialog > .actions { position: sticky; bottom: 0; background: var(--charcoal); padding: 10px 0; }
+.boq dialog.transfer > .actions { position: sticky; bottom: 0; background: var(--charcoal); padding: 10px 0; }
+.boq dialog:has(.line-scroll) { grid-template-rows: minmax(0, 1fr) auto auto; gap: 10px; }
+.line-scroll { overflow: auto; overscroll-behavior: contain; min-width: 0; padding: 4px; scroll-padding: 10px; }
+.line-summary { border-top: var(--rule); padding-top: 8px; }
+.line-summary .item-results { margin: 0; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.line-summary .item-results > div { min-width: 0; flex-wrap: wrap; gap: 4px; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .boq dialog:has(.line-scroll) { padding: 12px; }
+  .line-summary .item-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .line-summary .item-results > div { display: grid; }
+  .boq dialog:has(.line-scroll) > .actions > button { flex: 1; }
+}
 .sheet-scroll { max-height: 66vh; overflow: auto; border: var(--rule); border-radius: var(--radius); scroll-padding: 54px 0 0 60px; }
 .sheet-scroll table { table-layout: fixed; min-width: 1210px; font-size: .8rem; border-collapse: separate; border-spacing: 0; }
 .sheet-scroll :is(th,td) { padding: 4px; vertical-align: middle; overflow-wrap: anywhere; }
@@ -95,9 +130,13 @@
 .bill :is(td, th):nth-child(n+4), .bill-subtotal > *, .report-total { text-align: right; }
 .bill-subtotal { font-weight: bold; }
 .bill thead { background: var(--soft-charcoal); }
+.print-reference { display: none; }
+.print-help { flex-basis: 100%; order: 1; }
+.report .logo-report { background: var(--charcoal); padding: 4px 8px; height: auto; print-color-adjust: exact; }
 @page {
   size: A4 landscape;
   margin: 13mm 12mm 15mm;
+  @top-left { content: var(--report-reference, none); font: 9pt sans-serif; color: var(--black); }
   @bottom-right { content: "DAB DesignFlow   /   " counter(page) " of " counter(pages); font: 8pt sans-serif; }
 }
 @media print {

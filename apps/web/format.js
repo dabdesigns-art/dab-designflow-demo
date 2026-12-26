@@ -18,3 +18,14 @@ export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 export const selected = (actual, expected) => actual === expected ? ' selected' : '';
+
+export const countNoun = (count, noun) => /^0*1(?:\.0+)?$/.test(String(count)) ? noun : noun + 's';
+export const counted = (count, noun) => `${count} ${countNoun(count, noun)}`;
+
+export const printHelp = '<small class="print-help no-print">For a clean PDF, open More settings in the print dialog and turn off Headers and footers. Check the preview before saving.</small>';
+
+export function printReference(revision, quotation = '') {
+  const project = revision.project.name || 'Untitled project';
+  return `<div class="print-reference" aria-hidden="true"><span>${escapeHtml(project)}</span>
+    <strong>${quotation ? escapeHtml(quotation) + ' · ' : ''}Revision ${escapeHtml(revision.number)}</strong></div>`;
+}

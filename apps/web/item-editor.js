@@ -1,13 +1,14 @@
 import { dimensionUnits, isCompatibleRate, rateUnits } from '../../src/estimation/measurement.js';
 import { emptyDimension, measurementLabels, setMeasurementKind } from './estimate-draft.js';
+import { countNoun } from './format.js';
 
 const measureUnitLabel = (unit) => ({ 'ft-in': 'ft + in' })[unit] ?? unit;
 export const rateUnitLabel = (unit) => ({
   ft2: 'SFT', ft: 'RFT', each: 'NOS', lot: 'LS', m2: 'm²', cm2: 'cm²', mm2: 'mm²',
 })[unit] ?? unit;
 
-export const clientUnitLabel = (unit) =>
-  ({ ft2: 'sq ft', ft: 'ft', each: 'units', lot: 'lot' })[unit] ?? rateUnitLabel(unit);
+export const clientUnitLabel = (unit, count) =>
+  ({ ft2: 'sq ft', ft: 'ft', each: countNoun(count, 'unit'), lot: 'lot' })[unit] ?? rateUnitLabel(unit);
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -111,7 +112,7 @@ export function measurementText(part) {
     case 'area': return part.area ? `${part.area.value || '?'} ${rateUnitLabel(part.area.unit)}`
       : `${dimension(part.first)} × ${dimension(part.second)}`;
     case 'linear': return dimension(part.length);
-    case 'count': return `${part.count || '?'} units`;
+    case 'count': return `${part.count || '?'} ${countNoun(part.count, 'unit')}`;
     case 'lumpSum': return '1 lot';
   }
 }

@@ -1,6 +1,6 @@
 import { appendPreview, blankCSV, columns, exportCSV, previewTable, readTable } from './boq-csv.js';
 import { createSampleProject } from './estimate-draft.js';
-import { currencyFormatter, escapeHtml as h, selected } from './format.js';
+import { counted, currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { validateBackup } from './portable.js';
 import { quantityTrace, rateUnitLabel } from './item-editor.js';
 
@@ -143,7 +143,7 @@ export function openImport(dialog, project, commit) {
           include.indeterminate = selected > 0 && selected < duplicates;
         }
         const size = count + selected;
-        button.textContent = `Append ${size} items` + (duplicates ? ` · Skip ${duplicates - selected} repeats` : '');
+        button.textContent = `Append ${counted(size, 'item')}` + (duplicates ? ` · Skip ${counted(duplicates - selected, 'repeat')}` : '');
         button.disabled = errors.length > 0 || !size;
       }
       if (include) include.onchange = () => {
@@ -194,7 +194,7 @@ export function mountRestore(root, store, open) {
       if (source().length > 5000000) throw new Error('Choose a backup up to 5 MB.');
       const data = validateBackup(JSON.parse(source()));
       const project = data.project;
-      preview.innerHTML = `<div class="stack"><p>Version 1 · ${h(project.name)} · ${project.spaces.length} rooms · ${project.spaces.reduce((n, room) => n + room.items.length, 0)} items · ${data.revisions.length} revisions</p>
+      preview.innerHTML = `<div class="stack"><p>Version 1 · ${h(project.name)} · ${counted(project.spaces.length, 'room')} · ${counted(project.spaces.reduce((n, room) => n + room.items.length, 0), 'item')} · ${counted(data.revisions.length, 'revision')}</p>
         <label class="field">Restored project name<input maxlength="100" value="${h(project.name.slice(0, 88))} (restored)"></label>
         <button class="primary">Restore as new project</button></div>`;
       preview.querySelector('button').onclick = () => {

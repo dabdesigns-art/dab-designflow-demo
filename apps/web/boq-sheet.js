@@ -2,7 +2,7 @@ import { evaluateRow, subtotalRows } from '../../src/estimation/estimate.js';
 import { rateUnits } from '../../src/estimation/measurement.js';
 import { catalogueIssue, createCatalogueItem } from './catalogue.js';
 import { createItem, defaultMeasurementSystem, measurementSystems } from './estimate-draft.js';
-import { currencyFormatter, escapeHtml as h, selected } from './format.js';
+import { counted, currencyFormatter, escapeHtml as h, selected } from './format.js';
 import { measurementText, rateUnitLabel } from './item-editor.js';
 import { editRows, filterRows, groupRows, projectRows, rowKey, tradeName } from './boq.js';
 import { editItem } from './boq-dialog.js';
@@ -120,7 +120,7 @@ export function mountSheet(container, { project, getLibraries, persist, onChange
       const member = members.find((row) => row.node);
       if (member) member.node.parentNode.querySelector('.subtotal').textContent = `${name} · ${money(subtotalRows(members))}`;
     }
-    $('#visible').textContent = `${visible.length} of ${rows.length} items · Visible subtotal ${money(subtotalRows(visible))}`;
+    $('#visible').textContent = `${visible.length} of ${counted(rows.length, 'item')} · Visible subtotal ${money(subtotalRows(visible))}`;
     $('#grand').textContent = `Grand total ${money(subtotalRows(rows))}`;
     if (rows.some((row) => row.error)) $('#grand').textContent += ' · Check incomplete items';
     $('#end-total').textContent = $('#grand').textContent;

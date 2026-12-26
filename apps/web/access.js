@@ -15,6 +15,20 @@ const permissions = {
 export const accountFor = id => demoAccounts.find(user => user.id === id) ?? null;
 export const can = (user, permission) => permissions[user?.role]?.includes(permission) ?? false;
 
+// Navigation only. The store and API still authorize the requested record.
+export function landingPage(user, requested, connected = false) {
+  const admin = connected ? 'users' : 'backup';
+  if (requested === 'client' || requested === 'professional') {
+    if (can(user, requested)) return requested;
+  }
+  if (requested === admin && can(user, 'recovery')) return admin;
+  if (can(user, 'business') && (['staff', 'libraries', 'quotations'].includes(requested)
+      || (!connected && ['clients', 'enquiries'].includes(requested)))) return requested;
+  if (can(user, 'recovery')) return admin;
+  if (can(user, 'business')) return 'staff';
+  return can(user, 'professional') ? 'professional' : 'client';
+}
+
 export function canOpen(user, project) {
   if (!user) return false;
   if (user.id === project.ownerId) return true;
