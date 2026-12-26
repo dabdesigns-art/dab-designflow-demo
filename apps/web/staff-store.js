@@ -1,6 +1,7 @@
 import { calculateEstimate } from '../../src/estimation/estimate.js';
 import { combineAmounts } from './revisions.js';
 import { equal } from './portable.js';
+import { indiaDay as localDay } from './format.js';
 
 export const enquiryStatuses = ['New', 'In review', 'Consultation planned', 'BOQ in progress', 'Awaiting client', 'Closed'];
 export const channels = ['Internal note', 'Call', 'Email', 'Meeting', 'Message'];
@@ -9,10 +10,7 @@ const transitions = {
   Issued: ['Accepted', 'Declined', 'Withdrawn'],
 };
 
-export function localDay(timestamp) {
-  const d = new Date(timestamp);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
+export { localDay };
 
 export function validateDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))

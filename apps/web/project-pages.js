@@ -1,5 +1,5 @@
 import { filterList } from './interface.js';
-import { escapeHtml as h } from './format.js';
+import { displayDate, escapeHtml as h } from './format.js';
 import { can } from './access.js';
 import { link } from './site-content.js';
 import { mountWorkspace } from './workspace.js';
@@ -24,7 +24,7 @@ export function renderProjectPage(root, { store, mode, projectId }) {
     return;
   }
   if (!clientMode && !can(account, 'professional') && !projectId) {
-    root.innerHTML = pageLead + '<p>Choose a professional, staff or administrator account to create BOQs.</p>'
+    root.innerHTML = pageLead + '<p>Choose Professional or Staff to create BOQs.</p>'
       + link('/designflow/sign-in?next=professional', 'Choose demo account', 'primary');
     return;
   }
@@ -124,7 +124,7 @@ export function renderProjectPage(root, { store, mode, projectId }) {
       <h2>${clientMode ? 'Saved estimates' : 'Estimate revisions'}</h2>
       ${account
         ? `<div class="actions">${clientMode ? '' : '<button class="primary" id="save-revision">Save estimate revision</button>'}${link(`/designflow/${mode}`, 'Back to projects', 'secondary')}</div>
-           ${revisions.length ? `<ul class="record-links">${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(revision.createdAt.slice(0, 10))}`)}</li>`).join('')}</ul>` : '<p class="empty-state">No saved revisions yet. Save an estimate to keep a copy of the current quantities and rates.</p>'}`
+           ${revisions.length ? `<ul class="record-links">${revisions.map((revision) => `<li>${link(reportPath(revision.id), `Revision ${revision.number} · ${h(displayDate(revision.createdAt))}`)}</li>`).join('')}</ul>` : '<p class="empty-state">No saved revisions yet. Save an estimate to keep a copy of the current quantities and rates.</p>'}`
         : ''}
       <p role="status" id="project-status" class="status-error"></p>
     </section>`;

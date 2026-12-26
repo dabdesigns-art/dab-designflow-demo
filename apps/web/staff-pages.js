@@ -1,9 +1,9 @@
-import { escapeHtml as h } from './format.js';
+import { displayDate, displayTime, escapeHtml as h } from './format.js';
 import { clientReport } from './client-report.js';
 import { projectPath } from './project-pages.js';
 import { link } from './site-content.js';
-import { channels, dashboard, enquiryStatuses, localDay } from './staff-store.js';
-import { clientLink, clientSelect, contactFields, field, filters, go, money, note, onForm,
+import { channels, dashboard, enquiryStatuses } from './staff-store.js';
+import { clientLink, activityText, dateField, clientSelect, contactFields, field, filters, go, money, note, onForm,
   options, quoteRows, route, staffLink, submit } from './staff-ui.js';
 import { quotations } from './quotation-page.js';
 
@@ -16,8 +16,8 @@ const newLead = client => staffLink('enquiries', 'New enquiry', client ? { new: 
 
 function leadRows(data, leads) {
   return leads.map(e => `<a class="staff-row" href="#${route('enquiries', { id: e.id })}">
-    <span><strong>${h(e.topic)}</strong><small>${h(nameOf(data, e))} · ${h(localDay(e.createdAt))}</small></span>
-    <span>${e.followUp && e.status !== 'Closed' ? `${e.followUp < data.today ? 'Overdue' : 'Follow up'} · ${h(e.followUp)}` : ''}</span>
+    <span><strong>${h(e.topic)}</strong><small>${h(nameOf(data, e))} · ${h(displayDate(e.createdAt))}</small></span>
+    <span>${e.followUp && e.status !== 'Closed' ? `${e.followUp < data.today ? 'Overdue' : 'Follow up'} · ${displayDate(e.followUp)}` : ''}</span>
     <span class="staff-tag">${h(e.status)}</span></a>`).join('') || '<p class="empty-state">No enquiries here yet. Add an enquiry or record a sample from Contact.</p>';
 }
 
@@ -26,7 +26,7 @@ function overview(root, { data }) {
   const values = totals => totals.map(t => money(t.currency, t.total)).join(' · ') || '—';
   const metric = (label, value, page, params) =>
     `<a class="site-card" href="#${route(page, params)}"><small>${label}</small><strong>${value}</strong></a>`;
-  root.innerHTML = `<div class="staff-title"><div><small>Studio overview · ${data.today}</small><h1>Staff dashboard</h1></div>
+  root.innerHTML = `<div class="staff-title"><div><small>Studio overview · ${displayDate(data.today)}</small><h1>Staff dashboard</h1></div>
     <div class="actions">${staffLink('clients', 'Add client', { new: 1 })}${newLead()}</div></div>
     <div class="actions staff-shortcuts">
       ${staffLink('enquiries', 'Follow-ups due (' + due.length + ')', { view: 'due' })}
@@ -45,7 +45,7 @@ function overview(root, { data }) {
       <section class="site-card"><h2>Follow up today</h2>
         ${due.length ? leadRows(data, due.slice(0, 5)) : '<p>No pending or overdue follow-ups.</p>'}
       </section>
-      <section class="site-card"><h2>Review quotations</h2>${quoteRows(review.slice(0, 5), data.today)}</section>
+      <section class="site-card"><h2>Review quotations</h2>${review.length ? quoteRows(review.slice(0, 5), data.today) : '<p class="empty-state">No quotations awaiting review.</p>'}</section>
     </div>
     <section class="site-card"><div class="staff-title"><h2>Recent enquiries</h2>${staffLink('enquiries', 'View all')}</div>
       ${leadRows(data, data.leads.slice(0, 5))}</section>`;
@@ -62,10 +62,10 @@ function timeline(data, leads, client) {
     <div>${entries.map(a => {
       const enquiry = leads.find(e => e.id === a.leadId);
       return `<div class="staff-event"><strong>${h(a.channel)}</strong>
-        <small>${h(new Date(a.at).toLocaleString('en-IN'))} · ${h(a.actor)}</small>
+        <small>${h(displayTime(a.at))} · ${h(a.actor)}</small>
         ${client && enquiry ? leadLink(enquiry) : ''}
         ${a.quoteId ? staffLink('quotations', 'View quotation', { id: a.quoteId }, 'text-link') : ''}
-        <p>${h(a.text)}</p></div>`;
+        <p>${h(activityText(a))}</p></div>`;
     }).join('') || '<p>No activity recorded.</p>'}</div></section>`;
 }
 
@@ -110,13 +110,13 @@ function leadDetail(root, lead, { data, store, refresh }) {
   root.innerHTML = `<div class="staff-title"><h1>${h(lead.topic)}</h1>${staffLink('enquiries', 'All enquiries')}</div>
     <div class="staff-columns"><div class="stack">
       <section class="site-card stack">
-        <small>${h(lead.createdAt.slice(0, 10))} · ${h(lead.purpose || 'Enquiry')} · ${h(lead.status)}</small>
+        <small>${h(displayDate(lead.createdAt))} · ${h(lead.purpose || 'Enquiry')} · ${h(lead.status)}</small>
         <p>${h(lead.message)}</p>
         ${lead.contact ? `<p>${h(lead.contact.name)} ${h(contactLine(lead.contact))}</p>` : ''}
         ${lead.revisionId ? '<details id="snapshot"><summary>Review submitted estimate</summary><div></div></details>' : ''}
         <form id="progress" class="stack"><div class="staff-pair">
           ${field('Status', `<select name="status">${options(enquiryStatuses, lead.status)}</select>`)}
-          ${field('Follow-up date', `<input name="followUp" type="date" value="${h(lead.followUp)}">`)}
+          ${dateField('Follow-up date', 'followUp', lead.followUp)}
         </div>${submit('Save follow-up & status')}</form>
       </section>
       <section class="site-card stack"><h2>Client</h2>
@@ -193,6 +193,7 @@ export function renderStaff(root, store, page, params) {
       if (id === 'progress' && (oldLead.status !== newLead.status || oldLead.followUp !== newLead.followUp)) continue;
       if (expanded) form.closest('details').open = true;
       for (const [key, value] of values) form.elements.namedItem(key).value = value;
+      form.querySelector('[data-indian-date]')?.dispatchEvent(new Event('input'));
     }
   };
   pages[page](root.querySelector('#staff-page'), { data, store, params, refresh });

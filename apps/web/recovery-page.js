@@ -1,5 +1,5 @@
 import { feedback } from './interface.js';
-import { escapeHtml as h } from './format.js';
+import { displayTime, escapeHtml as h } from './format.js';
 import { backupLimit } from './business-backup.js';
 import { schemaVersion } from './persistence.js';
 import { bindSource, downloadText, sourceFields } from './transfer-ui.js';
@@ -48,7 +48,7 @@ export function renderRecovery(root, store, refresh) {
     </section>
     ${info ? `<section class="site-card" id="audit-log"><h2>Recent audit history</h2>
       <small>Latest 50 recorded actions in this dataset. Earlier prototype actions may have no audit entries.</small>
-      ${info.audit.map(e => `<div class="staff-event"><strong>${h(e.action)}</strong><small>${h(e.at)} · ${h(e.actor)} · ${h(e.target)}</small></div>`).join('') || '<p>No actions recorded yet.</p>'}
+      ${info.audit.map(e => `<div class="staff-event"><strong>${h(e.action)}</strong><small>${displayTime(e.at)} · ${h(e.actor)} · ${h(e.target)}</small></div>`).join('') || '<p>No actions recorded yet.</p>'}
     </section>` : ''}
   </div>`;
   const $ = selector => root.querySelector(selector);
@@ -63,7 +63,7 @@ export function renderRecovery(root, store, refresh) {
     copies.innerHTML = active ? '<button class="secondary" data-token="">Return to original dataset</button>' : '';
     try {
       const rows = store.listCopies();
-      copies.innerHTML += rows.map(row => `<div><small>${h(row.date)} · ${h(row.token.slice(0, 12))}</small>
+      copies.innerHTML += rows.map(row => `<div><small>${displayTime(row.date)} · ${h(row.token.slice(0, 12))}</small>
         ${row.damaged ? 'Unreadable copy' : row.token === active ? 'Currently open' :
           `<button class="secondary" data-token="${h(row.token)}">Open copy · ${row.projects} projects</button>`}</div>`).join('')
         || '<p>No recovery copies yet.</p>';
@@ -90,7 +90,7 @@ export function renderRecovery(root, store, refresh) {
       const result = await store.previewBusiness(source());
       if (request !== generation || !root.isConnected) return;
       preview.innerHTML = `<div class="stack"><h2>Validated · Business backup v1</h2>
-        <small>${h(result.createdAt)} · SHA-256 ${h(result.token)}</small>${summary(result.counts)}
+        <small>${displayTime(result.createdAt)} · SHA-256 ${h(result.token)}</small>${summary(result.counts)}
         <label><input type="checkbox"> I trust this source and want a separate local copy.</label>
         <div><button class="primary" disabled>Restore as separate copy</button></div>
         <p role="status"></p></div>`;

@@ -1,13 +1,13 @@
-import { escapeHtml as h, selected, currencyFormatter } from './format.js';
+import { escapeHtml as h, selected, currencyFormatter, displayDate } from './format.js';
 import { link } from './site-content.js';
-import { quoteStatus } from './staff-store.js';
+import { quoteStatus, validateDate } from './staff-store.js';
 
 export const route = (page, params = {}) => '/designflow/' + page + '?' + new URLSearchParams(params);
 export const go = (page, params) => { location.hash = route(page, params); };
 export const staffLink = (page, label, params, style = 'secondary') => link(route(page, params), h(label), style);
 export const clientLink = client => staffLink('clients', client.name, { id: client.id }, 'text-link');
 export const quoteName = q => `${q.number} · R${q.version}`;
-export const money = (currency, amount) => h(currencyFormatter(currency)(amount));
+export const money = (currency, amount) => `<span class="money-value">${h(currencyFormatter(currency)(amount))}</span>`;
 export const field = (title, control) => `<label class="field"><span class="field-label">${title}</span>${control}</label>`;
 export const options = (list, value) => list.map(item =>
   `<option${selected(item, value)}>${h(item)}</option>`).join('');
@@ -28,13 +28,54 @@ export function clientSelect(clients, label = 'Client') {
     `<option value="${h(c.id)}">${h(c.name)} · ${h(c.email || c.phone)}</option>`).join('')}</select>`);
 }
 
+export function activityText(entry) {
+  return entry.channel === 'Enquiry'
+    ? entry.text.replace(/( · Follow up )(\d{4}-\d{2}-\d{2})$/, (_, label, date) => label + displayDate(date))
+    : entry.text;
+}
+
+export function dateField(label, name, value, min = '') {
+  return `<div class="date-field">${field(label + ' (DD-MM-YYYY)',
+    `<input name="${name}" data-indian-date value="${h(displayDate(value))}" placeholder="DD-MM-YYYY"
+      maxlength="10" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" title="Use DD-MM-YYYY" ${min ? 'required' : ''}>`)}
+    <label class="date-picker">Pick<input type="date" aria-label="Choose ${label} from calendar"
+      value="${h(value)}" min="${h(min)}"></label></div>`;
+}
+
+export function parseDate(text) {
+  if (text === '') return '';
+  if (!/^\d{2}-\d{2}-\d{4}$/.test(text)) throw new Error('Enter the date as DD-MM-YYYY.');
+  const iso = text.split('-').reverse().join('-');
+  validateDate(iso);
+  return iso;
+}
+
+export function bindDates(form) {
+  for (const input of form.querySelectorAll('[data-indian-date]')) {
+    const picker = input.closest('.date-field').querySelector('[type=date]');
+    picker.onchange = () => { input.value = displayDate(picker.value); };
+    input.oninput = () => {
+      try { picker.value = parseDate(input.value); }
+      catch { picker.value = ''; }
+    };
+  }
+}
+
+export function staffValues(form) {
+  const values = Object.fromEntries(new FormData(form));
+  for (const input of form.querySelectorAll('[data-indian-date]')) values[input.name] = parseDate(input.value);
+  return values;
+}
+
 export function onForm(root, selector, action) {
   const form = root.querySelector(selector);
-  if (form) form.onsubmit = event => {
+  if (!form) return;
+  bindDates(form);
+  form.onsubmit = event => {
     event.preventDefault();
     try {
       form.dataset.submitting = 'true';
-      action(Object.fromEntries(new FormData(form)), event.submitter?.value);
+      action(staffValues(form), event.submitter?.value);
     }
     catch (error) {
       const alert = form.querySelector('[role=alert]');
@@ -46,8 +87,8 @@ export function onForm(root, selector, action) {
 
 export function quoteRows(quotes, today) {
   return quotes.map(q => `<a class="staff-row" href="#${route('quotations', { id: q.id })}">
-    <span><strong>${h(quoteName(q))} · ${h(q.client.name)}</strong><small>${h(q.projectName)} · Valid through ${h(q.validUntil)}</small></span>
-    <span>${money(q.currency, q.total)}</span><span class="staff-tag">${quoteStatus(q, today)}</span></a>`).join('') || '<p class="empty-state">No quotations here yet. Prepare one from a saved professional BOQ revision.</p>';
+    <span><strong>${h(quoteName(q))} · ${h(q.client.name)}</strong><small>${h(q.projectName)} · Valid through ${displayDate(q.validUntil)}</small></span>
+    ${money(q.currency, q.total)}<span class="staff-tag">${quoteStatus(q, today)}</span></a>`).join('') || '<p class="empty-state">No quotations here yet. Prepare one from a saved professional BOQ revision.</p>';
 }
 
 export function filters(root, label, records, draw, statuses = [], active = '') {

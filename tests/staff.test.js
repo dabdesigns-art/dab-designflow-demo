@@ -13,7 +13,7 @@ function setup() {
   };
   const storage = memory(), session = memory();
   let day = '2026-12-13';
-  const reopen = () => createDemoStore({ storage, session, now: () => new Date(day + 'T12:00:00').toISOString() });
+  const reopen = () => createDemoStore({ storage, session, now: () => new Date(day + 'T12:00:00+05:30').toISOString() });
   const store = reopen();
   store.signIn('demo-professional');
   return { storage, store, reopen, setDay: date => { day = date; } };
@@ -146,7 +146,7 @@ test('validity uses local calendar days, includes expiry day and blocks late acc
   setDay('2026-12-18');
   assert.equal(dashboard(store.staffData()).issued.length, 0);
   assert.throws(() => store.changeQuote(q.id, 'Accepted'), /unavailable/);
-  assert.equal(localDay(new Date(2026, 11, 13, 0, 1)), '2026-12-13');
+  assert.equal(localDay(new Date('2026-12-13T00:01:00+05:30')), '2026-12-13');
 });
 
 test('new revisions preserve exact snapshots and approval, reject stale, duplicate or mismatched changes', () => {

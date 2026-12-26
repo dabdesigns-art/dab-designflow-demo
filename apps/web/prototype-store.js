@@ -47,7 +47,7 @@ export function createDemoStore({ storage, session, id = () => crypto.randomUUID
   }
 
   function requireStaff() {
-    if (!can(requireAccount(), 'business')) throw new Error('Choose the demo professional and staff account.');
+    if (!can(requireAccount(), 'business')) throw new Error('Choose the demo staff account to continue.');
   }
 
   function findProject(state, projectId, user = requireAccount()) {

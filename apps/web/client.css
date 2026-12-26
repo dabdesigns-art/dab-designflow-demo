@@ -25,8 +25,11 @@
 .guide-footer .primary { margin-left: auto; }
 .guide .review li { margin-bottom: 10px; }
 .submitted .client-report { padding-block: 20px; }
-.client-report .cost-row { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding-block: 6px; font-variant-numeric: tabular-nums; }
-.cost-row strong { text-align: end; }
+.client-report .cost-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: baseline; padding-block: 6px; font-variant-numeric: tabular-nums; }
+.client-report .guide-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.client-report .cost-row span { flex: 1 1 7em; min-width: 0; }
+.cost-row strong { text-align: end; margin-inline-start: auto; flex: none; }
+.cost-row strong, .money-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .client-report .client-total { border-color: var(--gold); }
 .client-report .client-total .cost-row { color: var(--gold); font-size: 1.35rem; }
 .client-line { border-bottom: 1px solid var(--line); padding: 6px 0 12px; }

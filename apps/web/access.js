@@ -38,6 +38,6 @@ export function canOpen(user, project) {
 
 export function requireMode(user, mode) {
   if (!['client', 'professional'].includes(mode) || !can(user, mode)) {
-    throw new Error('Choose a professional, staff or administrator account for this workspace.');
+    throw new Error('Choose a professional or staff account for this workspace.');
   }
 }

@@ -1,3 +1,29 @@
+// Calendar dates are already business days. Only instants need a time zone.
+const indiaClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+function indiaParts(value) {
+  return Object.fromEntries(indiaClock.formatToParts(new Date(value)).map(p => [p.type, p.value]));
+}
+
+export function indiaDay(value) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const { year, month, day } = indiaParts(value);
+  return `${year}-${month}-${day}`;
+}
+
+export function displayDate(value) {
+  return value ? indiaDay(value).split('-').reverse().join('-') : '';
+}
+
+export function displayTime(value) {
+  if (!value) return '';
+  const { year, month, day, hour, minute, second } = indiaParts(value);
+  return `${day}-${month}-${year} ${hour}:${minute}:${second} IST`;
+}
+
 export function currencyFormatter(currency = 'INR') {
   const formatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency,
     minimumFractionDigits: 2, maximumFractionDigits: 2 });

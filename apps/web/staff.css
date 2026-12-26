@@ -1,3 +1,14 @@
+.date-field { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px; }
+.date-field .field { min-width: 0; }
+.date-field .date-picker {
+  position: relative; display: grid; place-items: center; height: 44px; padding-inline: 12px;
+  border: var(--rule); border-radius: var(--radius); cursor: pointer; overflow: hidden;
+}
+.date-picker:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.date-picker input[type=date], .date-picker input::-webkit-calendar-picker-indicator {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; margin: 0; opacity: 0; cursor: pointer;
+}
+
 .backup-counts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 5px 18px; }
 .backup-counts div { display: flex; justify-content: space-between; gap: 8px; border-bottom: var(--rule); }
 .backup-counts dd { margin: 0; color: var(--gold); }
@@ -30,6 +41,11 @@
 .staff-metrics a { text-decoration: none; color: var(--ivory); }
 .staff-metrics strong { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-variant-numeric: tabular-nums; }
 .staff-metrics a:hover { border-color: var(--gold); }
+@media screen and (max-width: 370px) {
+  .staff-metrics a:has(.money-value) { grid-column: 1 / -1; }
+}
+.staff .report-total { overflow-wrap: normal; }
+.staff .bill td:is(:nth-child(6), :nth-child(7)) { white-space: nowrap; }
 .staff-filter { margin-bottom: 10px; }
 .staff .staff-row, .staff-event { padding-block: 14px; border-bottom: var(--rule); }
 .staff .staff-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; color: var(--ivory); text-decoration: none; align-items: center; }
@@ -67,6 +83,7 @@
   .quotation .bill td:nth-child(5)::before { content: "Unit "; }
   .quotation .bill td:nth-child(6)::before { content: "Demo rate "; }
   .quotation .bill td:nth-child(7)::before { content: "Amount "; }
+  .quotation .bill td:is(:nth-child(6), :nth-child(7))::before { display: block; }
 }
 @media print {
   .staff #staff-page { display: block; }
