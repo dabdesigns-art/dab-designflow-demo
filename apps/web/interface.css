@@ -1,0 +1,91 @@
+.display-intro { max-width: 65ch; }
+.display-intro h1 { font: 600 clamp(2.4rem, 4.7vw, 4.8rem)/1.06 var(--font-display); margin-bottom: var(--space-4); }
+.display-intro p { color: var(--neutral); line-height: 1.75; }
+.split-intro, .project-grid { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: var(--space-6); align-items: center; }
+.split-intro aside { padding: var(--space-5); }
+.split-intro h2 .icon { vertical-align: middle; color: var(--gold); margin-right: var(--space-2); }
+.contact-layout, .project-grid { align-items: start; }
+.contact-layout { grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); }
+.contact-layout form { padding: clamp(16px, 3vw, 36px); max-width: none; }
+.contact-layout small { color: var(--neutral); }
+.workflow-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+.actions [aria-current="page"].secondary, .record-links a.selected-record { color: var(--gold); border-color: currentColor; background: var(--soft-charcoal); }
+/* Shared workspace states */
+@media screen {
+  #main-content:focus { outline: none; }
+  .flow-nav a { display: inline-flex; align-items: center; min-height: var(--control-height); }
+  .flow-nav .muted { flex-wrap: wrap; }
+  .actions > *, .project-grid > *, .split-intro > *, .case-panel > * { min-width: 0; overflow-wrap: anywhere; }
+  .workspace-choices { gap: var(--space-4); }
+  .workspace-choices .site-card, .project-grid .site-card { padding: var(--space-5); }
+  .workspace-choices .site-card h2 { font-size: 1.35rem; }
+  .workflow-steps { list-style-position: inside; padding: 0; margin-block: 0 var(--space-3); }
+  .workflow-steps li { border-top: var(--rule); padding-top: var(--space-3); color: var(--neutral); }
+  .workflow-steps li::marker { color: var(--gold); font-weight: 600; }
+  .page-lead .eyebrow { margin-bottom: var(--space-3); }
+  .page-lead > p { max-width: 76ch; }
+  .empty-state, [data-state]:not(:empty), [data-source-state]:not(:empty), #draft-status:not(:empty) {
+    color: var(--ivory); padding: var(--space-3); border-inline-start: 3px solid var(--gold);
+    background: var(--soft-charcoal); border-radius: var(--control-radius); overflow-wrap: anywhere;
+  }
+  .empty-state { color: var(--neutral); border-inline-start: var(--rule); }
+  [data-state=error]:not(:empty), [role=alert]:not(:empty) { border-inline-start: 3px dashed var(--ivory); }
+  [data-state=loading] { cursor: progress; }
+  [role=status]:empty, [role=alert]:empty { margin: 0; padding: 0; }
+  .project-grid { gap: var(--space-5); }
+  .project-grid .record-links { max-height: 52vh; overflow: auto; padding-inline: 6px; }
+  .project-grid .record-links a { text-decoration: none; padding-inline: var(--space-2); }
+  .project-grid form { max-width: none; }
+  .library-grid small { color: var(--neutral); }
+  .library-grid h2 { scroll-margin-top: var(--space-6); }
+  .library-grid li { padding-block: var(--space-1); }
+  .guide-steps .passed { border-color: var(--neutral); }
+  .guide-steps .passed span { background: var(--ivory); color: var(--black); }
+  .guide-help { font-size: var(--text-sm); color: var(--neutral); margin-block: var(--space-2); }
+  .sheet-overview, .review-strip { background: var(--charcoal); padding: var(--space-4); border: var(--rule); border-radius: var(--radius); }
+  .sheet-overview details { margin-top: var(--space-2); }
+  .sheet-total strong { font-size: 1.1rem; }
+  #end-total { margin-top: 0; font-size: 1.1rem; }
+  .sheet-scroll tbody tr:focus-within td { background-color: var(--soft-charcoal); }
+  .sheet-scroll :focus-visible { outline-offset: -2px; }
+  .staff-shortcuts { margin-block: var(--space-3); }
+  .staff-metrics a { display: grid; gap: var(--space-2); align-content: space-between; }
+  .staff-tag { border: var(--rule); border-radius: var(--control-radius); padding: var(--space-1) var(--space-2); justify-self: start; }
+  .review-strip { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+  .review-strip > strong:last-child { color: var(--gold); }
+  .report #document { background: var(--charcoal); padding: clamp(14px, 3vw, 32px); border: var(--rule); border-radius: var(--radius); }
+  .report .bill tr:nth-child(even) { background: var(--soft-charcoal); }
+  .report .report-total { border-top: var(--rule); padding-top: var(--space-4); color: var(--gold); }
+  .report .report-view label { display: flex; align-items: center; gap: var(--space-2); }
+  .report .report-view select { width: auto; }
+  .report .client-report .site-card { background: var(--black); }
+}
+@media screen and (max-width: 960px) {
+  .flow-nav { gap: var(--space-2) var(--space-4); }
+  .flow-nav .muted { width: 100%; justify-content: space-between; }
+  .split-intro, .project-grid { gap: var(--space-4); }
+}
+@media screen and (max-width: 760px) {
+  .split-intro, .project-grid, .workflow-steps { grid-template-columns: minmax(0,1fr); }
+  .project-grid .site-card, .workspace-choices .site-card { padding: var(--space-4); }
+  .project-grid .record-links { max-height: 42vh; }
+  .report #document .bill, .report #document .bill tbody { display: block; min-width: 0; }
+  .report #document .bill colgroup { display: none; }
+  .report #document .bill thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .report #document .bill tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: var(--space-2); border-top: var(--rule); }
+  .report #document .bill :is(th,td) { padding: 5px; text-align: left; border: 0; }
+  .report #document .bill td:nth-child(3) { grid-column: 1/-1; }
+  .report #document .bill td::before { display: block; font-size: .75rem; color: var(--neutral); }
+  .bill tr:not(.bill-subtotal) td:first-child::before { content: "Item"; }
+  .bill tr:not(.bill-subtotal) td:nth-child(2)::before { content: "Room / trade"; }
+  #document .bill td:nth-child(4)::before { content: "Quantity"; }
+  #document .bill td:nth-child(5)::before { content: "Unit"; }
+  #document .bill td:nth-child(6)::before { content: "Demo rate"; }
+  #document .bill td:nth-child(7)::before { content: "Amount"; }
+}
+@media print {
+  .report .project-label, .report .page-lead p, .report .staff-title strong { color: var(--black); }
+  .report header, .report .page-lead, .report .staff-pair { break-inside: avoid; }
+  .report .bill thead th { text-align: left; }
+  .report .bill thead th:nth-child(n+4) { text-align: right; }
+}

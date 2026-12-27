@@ -1,0 +1,49 @@
+@font-face {
+  font-family: Montserrat;
+  src: url("./assets/fonts/Montserrat-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./assets/fonts/CormorantGaramond-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --charcoal: #202020;
+  --ivory: #f4f1ea;
+  --gold: #c8a76a;
+  --black: #141414;
+  --soft-charcoal: #303030;
+  --white: #ffffff;
+  --neutral: #d8d3c9;
+  --muted-grey: #66635e;
+  --error: var(--ivory);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --gutter: clamp(18px, 5vw, 80px);
+  --page-width: 1280px;
+  --text-sm: .875rem;
+  --text-body: 1rem;
+  --text-title: clamp(1.6rem, 3vw, 2.35rem);
+  --text-display: clamp(2.2rem, 3.5vw, 3.4rem);
+  --control-radius: 6px;
+  --control-height: 42px;
+  --overlay: color-mix(in srgb, var(--black) 76%, transparent);
+  --rule: 1px solid var(--line);
+  --field-border: color-mix(in srgb, var(--neutral) 50%, transparent);
+  --font-ui: Montserrat, system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --radius: 12px;
+  --line: color-mix(in srgb, var(--neutral) 24%, transparent);
+}

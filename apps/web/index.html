@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#202020">
+  <title>DAB DesignFlow | Synthetic evaluation</title><meta name="robots" content="noindex,nofollow">
+  <link rel="preload" href="/apps/web/assets/fonts/Montserrat-Variable.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/apps/web/tokens.css">
+  <link rel="stylesheet" href="/apps/web/styles.css">
+  <link rel="stylesheet" href="/apps/web/site.css">
+  <link rel="stylesheet" href="/apps/web/website.css">
+  <link rel="stylesheet" href="/apps/web/boq.css">
+  <link rel="stylesheet" href="/apps/web/client.css">
+  <link rel="stylesheet" href="/apps/web/staff.css">
+  <link rel="stylesheet" href="/apps/web/interface.css">
+  <script type="module" src="/apps/web/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header id="site-header"><div class="site-frame top-inner"><strong>DAB DesignFlow</strong><span class="muted">Synthetic demo</span></div></header>
+  <main id="main-content" tabindex="-1"><!-- site-main --></main>
+  <footer id="site-footer"><div class="site-frame footer-base"><small>Synthetic evaluation only. Use fictional details.</small><a href="/designflow">DesignFlow</a></div></footer>
+  <template id="estimation-workspace">
+  <div class="workspace embedded-workspace">
+    <div class="intro">
+      <h1>Estimation workspace</h1>
+      <p>Demonstration rates only. This estimate is indicative.</p>
+    </div>
+    <div class="workspace-grid">
+      <section class="panel editor" aria-labelledby="room-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="room-title"></h2>
+            <p id="item-count"></p>
+          </div>
+          <button type="button" class="primary" id="add-item"><span aria-hidden="true">+</span> Add item</button>
+        </div>
+        <div class="workspace-settings">
+          <label class="field" id="room-control">
+            <span class="field-label">Room</span>
+            <select id="active-room"></select>
+          </label>
+          <div class="room-actions">
+            <button class="secondary" data-room="add">Add room</button>
+            <button class="secondary" data-room="edit">Edit room</button>
+            <button class="remove" data-room="delete">Delete room</button>
+          </div>
+        </div>
+        <p class="room-notes muted" id="room-notes"></p>
+        <dialog id="room-dialog" class="panel" aria-labelledby="room-dialog-title">
+          <form class="form-layout">
+            <h2 id="room-dialog-title"></h2>
+            <div class="room-fields">
+              <label class="field"><span class="field-label">Room name</span><input name="room" maxlength="60"></label>
+              <label class="field"><span class="field-label">Room notes</span><textarea name="notes" maxlength="1000"></textarea></label>
+            </div>
+            <p class="room-warning"></p>
+            <label class="field"><span class="field-label">Move BOQ items to</span><select name="destination"></select></label>
+            <p class="status-error" role="alert"></p>
+            <div class="actions">
+              <button type="button" class="secondary">Cancel</button>
+              <button type="submit" class="primary">Save room</button>
+            </div>
+          </form>
+        </dialog>
+        <div class="workspace-settings">
+          <label class="field">
+            <span class="field-label">Measurement system for new items</span>
+            <select id="measurement-system"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Item library</span>
+            <select id="catalogue-item"></select>
+          </label>
+        </div>
+        <p class="status-error" id="catalogue-error" role="status"></p>
+        <form id="items" aria-label="Room estimate items" novalidate></form>
+        <div class="room-subtotal">
+          <strong>Room subtotal</strong><output id="room-total" form="items"></output>
+        </div>
+      </section>
+      <aside class="panel summary" aria-labelledby="summary-title">
+        <h2 id="summary-title">Project summary</h2>
+        <dl>
+          <div><dt>Selected room</dt><dd id="summary-room"></dd></div>
+          <div><dt>Estimate items</dt><dd id="summary-count"></dd></div>
+        </dl>
+        <div class="estimate-total">
+          <span>Project subtotal</span>
+          <output id="project-total" form="items"></output>
+        </div>
+        <p id="summary-status" role="status"></p>
+      </aside>
+    </div>
+  </div>
+  </template>
+</body>
+</html>
