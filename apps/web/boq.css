@@ -5,7 +5,7 @@
   justify-content: center;
   color: var(--ivory);
   background: transparent;
-  border: 1px solid var(--ivory);
+  border: 1px solid var(--field-border);
   border-radius: var(--control-radius);
   font-family: var(--font-ui);
   font-weight: 600;
@@ -22,6 +22,9 @@
   border-color: var(--gold);
   color: var(--gold);
 }
+#saved-versions .record-links a:any-link { color: var(--gold); }
+#saved-versions .record-links a:is(:hover, :focus-visible) { text-decoration: underline; background: var(--soft-charcoal); }
+#saved-versions .record-links a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .site-page:has(.boq) { width: min(100% - 36px, 1680px); padding-top: 18px; }
 .boq-heading { font-size: 1.5rem; margin-bottom: 10px; }
 .project-details { padding: 10px 14px; }
@@ -132,9 +135,12 @@
 .bill thead { background: var(--soft-charcoal); }
 .print-reference { display: none; }
 .print-help { flex-basis: 100%; order: 1; }
-.report .logo-report { background: var(--charcoal); padding: 4px 8px; height: auto; print-color-adjust: exact; }
+.report-brand { display: inline-grid; gap: 4px; margin-bottom: 8px; }
+.report .logo-report { margin: 0; background: var(--charcoal); padding: 4px 8px; height: auto; print-color-adjust: exact; }
+.report-brand small { font-size: .75rem; font-weight: 400; }
+/* Keep the content and the Windows printer sheet in the same orientation. */
 @page {
-  size: A4 landscape;
+  size: A4 portrait;
   margin: 13mm 12mm 15mm;
   @top-left { content: var(--report-reference, none); font: 9pt sans-serif; color: var(--black); }
   @bottom-right { content: "DAB DesignFlow   /   " counter(page) " of " counter(pages); font: 8pt sans-serif; }
@@ -145,9 +151,14 @@
   .report h1 { font-size: 18pt; }
   .report h2 { font-size: 12pt; margin: 8pt 0 4pt; }
   .report :is(h2, section > p, .page-lead) { break-after: avoid; }
-  .bill { min-width: 0; font-size: 9pt; }
+  .report-brand small { font-size: 8pt; }
+  .bill { min-width: 0; font-size: 8.5pt; }
+  .bill col:nth-child(2) { width: 14% !important; }
+  .bill col:nth-child(3) { width: 31% !important; }
+  .bill col:nth-child(6) { width: 15% !important; }
+  .bill col:nth-child(7) { width: 16% !important; }
   .bill thead { display: table-header-group; background: none; border-block: 1pt solid; }
-  .bill :is(th, td) { padding: 4pt; }
+  .bill :is(th, td) { padding: 4pt 2pt; }
   .bill td small { font-size: 8pt; color: var(--muted-grey); }
   .bill tr { break-inside: avoid; }
   .bill-subtotal, .report-total { break-before: avoid; }

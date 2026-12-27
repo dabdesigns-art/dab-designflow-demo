@@ -43,9 +43,7 @@
   .guide .toolbar > label { width: 100%; }
   .client-report .client-total .cost-row { font-size: 1.05rem; }
 }
-@page client-estimate { size: A4 portrait; }
 @media print {
-  .report:has(.client-report) { page: client-estimate; }
   .client-report { display: block; max-width: none; font-size: 10pt; color: var(--black); }
   .client-report > * { margin-bottom: 8pt; }
   .client-report .site-card { background: var(--white); border: 1px solid var(--neutral); border-radius: 0; padding: 6pt; }
